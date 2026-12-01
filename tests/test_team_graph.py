@@ -157,6 +157,48 @@ def test_unreadable_plan_falls_back_to_the_default_quick_plan():
         assert plan.decisions and "default quick plan" in plan.decisions[0]
 
 
+GOV_PACK = "GOV-01 Every grant is recorded with its owner.\nAC-GOV-01 Given a grant, When made, Then it is logged."
+DATA_PACK = "DATA-01 Loads are incremental and idempotent.\nAC-DATA-01 Given a rerun, Then no duplicate rows."
+
+
+def test_staffed_specialists_write_packs_before_the_designer_in_order():
+    plan = plan_json(staff=["business-analyst", "data-engineer", "governance-specialist",
+                            "designer", "security-engineer"])
+    result, llm = run([plan, PACK, GOV_PACK, DATA_PACK, DESIGN_V2, *APPROVE_ROUND, SIGN_OFF])
+
+    roles = [h["role"] for h in result["handoffs"]]
+    assert roles == ["team-lead", "business-analyst", "governance-specialist", "data-engineer",
+                     "designer", "security-engineer", "team-lead"]
+    assert load_roles()["governance-specialist"].body in llm.calls[2][0].content
+    assert "GOV-nn" in llm.calls[2][1].content and "DATA-nn" in llm.calls[3][1].content
+    assert "FR-01 Pay with a card." in llm.calls[3][1].content  # sees the BA pack
+    designer_prompt = llm.calls[4][1].content
+    for text in ("FR-01", "GOV-01", "DATA-01", "GOVERNANCE_PACK (governance-specialist)"):
+        assert text in designer_prompt, text
+    # The audit checks the design against the same requirements, packs included.
+    assert "DATA-01" in llm.calls[6][1].content
+    assert result["governance_pack"] == GOV_PACK and result["data_pack"] == DATA_PACK
+    assert result["insights_pack"] is None and result["ml_pack"] is None
+    assert result["model_calls"] == 1 + 1 + 2 + 1 + 3 + 1
+
+
+def test_specialists_stay_in_design_only_runs():
+    plan = parse_plan(plan_json(staff=["ml-engineer", "insights-analyst", "designer", "security-engineer"]))
+
+    assert plan.staff == ("insights-analyst", "ml-engineer", "designer", "security-engineer")
+    assert not any(d.startswith("Design-only run: dropped") for d in plan.decisions)
+
+
+def test_write_run_writes_specialist_packs(tmp_path: Path):
+    plan = plan_json(staff=["ml-engineer", "designer", "security-engineer"])
+    result, _ = run([plan, "ML-01 Features are point-in-time.", DESIGN_V2, *APPROVE_ROUND, SIGN_OFF])
+
+    written = {path.name for path in load_run_team().write_run(result, tmp_path / "run")}
+
+    assert "ML_PACK.md" in written
+    assert not written & {"GOVERNANCE_PACK.md", "INSIGHTS_PACK.md", "DATA_PACK.md", "REQUIREMENTS_PACK.md"}
+
+
 def test_next_role_is_pure_routing():
     assert next_role({"status": "needs_operator"}) == "FINISH"
     assert next_role({"status": "running"}) == "team_lead_plan"

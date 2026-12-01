@@ -17,6 +17,10 @@ ROLE_NAMES = {
     "qa-analyst",
     "reviewer",
     "devops-engineer",
+    "governance-specialist",
+    "insights-analyst",
+    "data-engineer",
+    "ml-engineer",
 }
 # Retired: the ideologist duplicated the business analyst, the lead engineer
 # duplicated the team lead and the designer, and "architect" is the house designer.
@@ -234,6 +238,34 @@ def test_retired_roles_are_gone_and_not_referenced() -> None:
     for text in texts:
         assert "ideologist" not in text.lower()
         assert "lead-engineer" not in text and "lead engineer" not in text.lower()
+
+
+SPECIALIST_TOPICS = {
+    "governance-specialist": ("Grants", "Publication control", "Audit", "Change control",
+                              "Deletion log", "POPIA", "GOV-nn"),
+    "insights-analyst": ("Plain-English insights", "Drill-through", "Dashboards", "BI-nn"),
+    "data-engineer": ("Incremental loads", "Snapshots", "Idempotency", "Data quality checks",
+                      "FX", "Freshness", "Scheduling", "DATA-nn"),
+    "ml-engineer": ("Point-in-time features", "Time-based splits", "Calibration", "Cold start",
+                    "SHAP", "MLflow", "Champion / challenger", "Drift", "ML-nn"),
+}
+
+
+def test_specialists_cover_their_domains() -> None:
+    roles = load_roles()
+    for name, topics in SPECIALIST_TOPICS.items():
+        for topic in topics:
+            assert topic in roles[name].body, (name, topic)
+
+
+def test_team_rules_set_engineering_fundamentals_and_source_order() -> None:
+    rules = team_rules()
+    fundamentals = rules.split("## Engineering fundamentals", 1)[1].split("\n## ", 1)[0]
+    for required in ("parameterised SQL", "decimal", "UTC", "Big-O", "requirement ID has a test"):
+        assert required in fundamentals, required
+    # Learning references rank below the law, standards and official documentation.
+    assert fundamentals.index("official standards") < fundamentals.index("freeCodeCamp")
+    assert "never overrides" in fundamentals and "never copy its text" in fundamentals
 
 
 def test_every_role_works_like_a_professional() -> None:

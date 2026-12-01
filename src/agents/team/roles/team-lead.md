@@ -34,6 +34,13 @@ they are answered.
 | Already states testable requirements | nothing | `business-analyst` |
 | Asks for code to be built (build runs only) | `backend-engineer` and/or `frontend-engineer` by expertise, plus `qa-analyst` and `reviewer` | |
 | Deploys something or changes infrastructure | `devops-engineer` | |
+| Stores personal information, publishes data or reports, or must prove who did what | `governance-specialist` | |
+| Reports, explains or visualises data for decision makers | `insights-analyst` | |
+| Ingests, transforms, keeps history of or schedules data | `data-engineer` | |
+| Trains, serves or monitors a machine learning model | `ml-engineer` | |
+
+Staff a domain specialist only when the brief needs that domain: each one adds
+a model call and requirements the design must meet.
 
 Engineers by expertise: `backend-engineer` for APIs, logic, data and
 integrations; `frontend-engineer` for anything the user sees. Staff both only
@@ -44,6 +51,7 @@ when the job has both.
 |---|---|
 | Plan | you |
 | Requirements (BA pass 1, if staffed) | `business-analyst` |
+| Domain requirements (if staffed), in this order | `governance-specialist`, `insights-analyst`, `data-engineer`, `ml-engineer` |
 | Design, in the house format | `designer` |
 | Design audit: scope -> analyze -> validate | `security-engineer` |
 | Design revision loop, until APPROVED or the house limit | `designer` <-> `security-engineer` |

@@ -19,7 +19,8 @@ review the branch and decide.
 The brief and the design are sent to the configured model provider (OpenRouter),
 and in a build run the briefs also go to opencode's model.
 
-Writes runs/<timestamp>/: REQUIREMENTS_PACK.md, architecture.md, api-spec.md,
+Writes runs/<timestamp>/: REQUIREMENTS_PACK.md, the staffed specialists'
+GOVERNANCE_PACK.md, INSIGHTS_PACK.md, DATA_PACK.md and ML_PACK.md, architecture.md, api-spec.md,
 security-report.md, and in a build run TEST_REPORT.md, REVIEW_REPORT.md,
 code-security-report.md, changes.diff, DEPLOY_PLAN.md, PROJECT_DOCS.md and the
 engineers' briefs/ (each when produced); SIGN_OFF.md and team-log.json.
@@ -48,6 +49,10 @@ from src.core.llm import ModelCallTimeout, ModelOutputError
 
 ARTIFACTS = {
     "requirements_pack": "REQUIREMENTS_PACK.md",
+    "governance_pack": "GOVERNANCE_PACK.md",
+    "insights_pack": "INSIGHTS_PACK.md",
+    "data_pack": "DATA_PACK.md",
+    "ml_pack": "ML_PACK.md",
     "architecture": "architecture.md",
     "api_spec": "api-spec.md",
     "security_findings": "security-report.md",

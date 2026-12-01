@@ -1,7 +1,8 @@
 """The team pipeline.
 
 Design (every run):
-    team lead plan -> business analyst* -> designer <-> security engineer
+    team lead plan -> business analyst* -> domain specialists* (governance, insights,
+    data, ML) -> designer <-> security engineer
 Build (build runs, only after the design is APPROVED):
     workspace -> backend engineer* -> frontend engineer* -> QA (tests) -> test run
     -> reviewer -> security engineer (code audit) -> build gate, looping back to the
@@ -50,7 +51,11 @@ from src.agents.team.roles import role_prompt
 from src.agents.team.workspace import GitWorkspace, WorkspaceError, is_test_path
 from src.core.config import settings
 from src.core.llm import ModelCallTimeout, call_with_deadline, get_llm, invoke_checked
-from src.knowledge.retriever import load_default_retriever, load_design_retriever
+from src.knowledge.retriever import (
+    format_references,
+    load_default_retriever,
+    load_design_retriever,
+)
 
 # For roles that are a single model call: they only see the text they are given.
 PIPELINE_NOTE = (
@@ -96,6 +101,13 @@ NODE = {
     "backend-engineer": "backend_engineer",
     "frontend-engineer": "frontend_engineer",
 }
+# Domain specialists: graph node, state key, artifact name and requirement ID prefix.
+SPECIALIST_STAGES = {
+    "governance-specialist": ("governance_specialist", "governance_pack", "GOVERNANCE_PACK", "GOV"),
+    "insights-analyst": ("insights_analyst", "insights_pack", "INSIGHTS_PACK", "BI"),
+    "data-engineer": ("data_engineer", "data_pack", "DATA_PACK", "DATA"),
+    "ml-engineer": ("ml_engineer", "ml_pack", "ML_PACK", "ML"),
+}
 
 
 class TeamState(TypedDict, total=False):
@@ -104,6 +116,10 @@ class TeamState(TypedDict, total=False):
     requirements: str  # what the designer designs from
     plan: dict | None
     requirements_pack: str | None
+    governance_pack: str | None
+    insights_pack: str | None
+    data_pack: str | None
+    ml_pack: str | None
     architecture: str | None
     api_spec: str | None
     security_findings: str | None
@@ -154,6 +170,10 @@ def initial_team_state(
         "requirements": brief,
         "plan": None,
         "requirements_pack": None,
+        "governance_pack": None,
+        "insights_pack": None,
+        "data_pack": None,
+        "ml_pack": None,
         "architecture": None,
         "api_spec": None,
         "security_findings": None,
@@ -209,13 +229,20 @@ def security_round_cap(state: TeamState) -> int:
 
 
 def compose_requirements(state: TeamState) -> str:
-    """The designer's input: the brief plus the requirements pack."""
+    """The designer's input: the brief plus the requirements and specialist packs.
+
+    The design audit checks the design against this text, so a specialist
+    requirement the design drops is a "Requirement not met" finding.
+    """
     parts = [state.get("brief") or ""]
     if state.get("requirements_pack"):
         parts.append(
             "REQUIREMENTS PACK (business analyst). Trace design choices to these IDs:\n"
             f"{state['requirements_pack']}"
         )
+    for role, (_, key, artifact, _) in SPECIALIST_STAGES.items():
+        if state.get(key):
+            parts.append(f"{artifact} ({role}). Trace design choices to these IDs:\n{state[key]}")
     return "\n\n".join(parts)
 
 
@@ -311,6 +338,41 @@ def make_business_analyst_node(llm):
         return update
 
     return business_analyst_node
+
+
+def make_specialist_node(llm, role: str, retriever=None):
+    """One domain specialist: a single call that writes its requirements pack."""
+    _, key, artifact, prefix = SPECIALIST_STAGES[role]
+
+    def specialist_node(state: TeamState) -> dict:
+        brief = state.get("brief") or ""
+        prompt = f"Brief:\n{brief}\n\n"
+        if state.get("requirements_pack"):
+            prompt += (
+                "Requirements pack (business analyst); do not repeat these, add only your "
+                f"domain's requirements:\n{state['requirements_pack']}\n\n"
+            )
+        if retriever is not None and brief:
+            references = format_references(retriever.retrieve(brief, settings.DESIGN_RAG_TOP_K))
+            if references:
+                prompt += f"Reference guidance; apply what fits:\n{references}\n\n"
+        prompt += (
+            f"Write the {artifact} (at most 60 lines): requirements with IDs ({prefix}-nn), each "
+            "testable and each saying what, not how; acceptance criteria linked to them; the "
+            "decisions the operator must make, each with its options and trade-offs; and risks "
+            "in the house finding format. Cover only what this brief needs from your domain; "
+            "if it needs nothing, say so in one line."
+        )
+        text = invoke_checked(llm, [_system(role), HumanMessage(content=prompt)], role)
+        update = {
+            key: text,
+            "handoffs": [_handoff(role, artifact, text)],
+            "model_calls": _calls(state),
+        }
+        update["requirements"] = compose_requirements({**state, **update})
+        return update
+
+    return specialist_node
 
 
 def make_designer_team_node(llm, retriever=None):
@@ -733,6 +795,9 @@ def next_role(state: TeamState) -> str:
     staff = _staff(state)
     if "business-analyst" in staff and not state.get("requirements_pack"):
         return "business_analyst"
+    for role, (node, key, _, _) in SPECIALIST_STAGES.items():
+        if role in staff and not state.get(key):
+            return node
     if not state.get("architecture"):
         return "designer"
     if not state.get("security_findings"):
@@ -803,6 +868,7 @@ def retry_once_on_timeout(name: str, node):
 MODEL_STAGES = (
     "team_lead_plan", "business_analyst", "designer", "security_engineer", "reviewer",
     "code_audit", "devops_engineer", "business_analyst_docs", "team_lead_sign_off",
+    *(node for node, _, _, _ in SPECIALIST_STAGES.values()),
 )
 
 
@@ -849,6 +915,10 @@ def build_team_graph(
     nodes = {
         "team_lead_plan": make_plan_node(llm),
         "business_analyst": make_business_analyst_node(llm),
+        **{
+            node: make_specialist_node(llm, role, retriever=design_retriever)
+            for role, (node, _, _, _) in SPECIALIST_STAGES.items()
+        },
         "designer": make_designer_team_node(llm, retriever=design_retriever),
         "security_engineer": make_design_audit_node(
             llm,

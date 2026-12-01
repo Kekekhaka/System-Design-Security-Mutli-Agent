@@ -58,6 +58,10 @@ The pipeline writes every artifact into one run folder (`runs/<timestamp>/`).
 | Artifact | File | Owner | Lines (full / quick) |
 |---|---|---|---|
 | REQUIREMENTS_PACK (including any ADRs) | `REQUIREMENTS_PACK.md` | Business analyst | 350 / 150 |
+| GOVERNANCE_PACK (GOV-nn) | `GOVERNANCE_PACK.md` | Governance specialist | 60 |
+| INSIGHTS_PACK (BI-nn) | `INSIGHTS_PACK.md` | Insights analyst | 60 |
+| DATA_PACK (DATA-nn) | `DATA_PACK.md` | Data engineer | 60 |
+| ML_PACK (ML-nn) | `ML_PACK.md` | ML engineer | 60 |
 | Design (house format) | `architecture.md`, `api-spec.md` | Designer | 350 / 100 |
 | SECURITY_REPORT (design audit) | `security-report.md` | Security engineer | 150 / 60 |
 | IMPLEMENTATION | the code itself, on the build branch | Backend / frontend engineer | - |
@@ -84,6 +88,32 @@ The pipeline writes every artifact into one run folder (`runs/<timestamp>/`).
   as passing unless it ran and passed.
 - **Keep it simple.** The operator values work a human can read at a glance.
   No new framework, layer or abstraction unless a requirement needs it.
+
+## Engineering fundamentals (every project, every role)
+
+The same basics in every project, so work is consistent whoever writes it:
+
+- **Decisions:** state the options, the trade-off and why you chose; prefer the
+  simplest option that meets the requirement, and say what would change it.
+- **Names:** one convention per language (Python `snake_case`, classes
+  `PascalCase`, SQL tables plural `snake_case`); names say what a thing is.
+- **Functions:** small, one job, no hidden side effects; validate inputs at the
+  edge; fail loudly with a clear message, never swallow an error.
+- **Data:** parameterised SQL only; select named columns, never `*`; every table
+  has a primary key and the indexes its queries need; money is decimal, never
+  float; time is stored in UTC.
+- **Algorithms:** know the cost of what you write (Big-O); no nested loop over
+  large data where a set, dictionary or join does it.
+- **Tests:** every requirement ID has a test; tests are fast, independent and
+  repeatable; a fixed bug gets a test first.
+- **Dependencies:** none without need, pinned when added.
+
+**Sources, in order of authority:** the brief and the code first; then
+official standards and documentation (the law's text, OWASP, vendor and library docs);
+then learning references for fundamentals: freeCodeCamp, W3Schools and
+GeeksforGeeks. A learning reference never overrides the law, a standard or
+official documentation. Cite a source by name and link; never copy its text.
+Sources are not fetched during a run.
 
 ## Hard guardrails (override any brief)
 

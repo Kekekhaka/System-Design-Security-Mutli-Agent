@@ -54,13 +54,17 @@ return no text. Any stage that returns empty or truncated output raises
 ## Team roles
 
 The role prompts live in `src/agents/team/`: `TEAM_RULES.md` (rules every role
-follows) and one file per role in `roles/`. Nine experts, each written as a
+follows) and one file per role in `roles/`. Thirteen experts, each written as a
 senior professional with a definition of done and clear escalation points:
 
 | Role | Does | Model |
 |---|---|---|
 | team lead | sizes and staffs the job, holds the gates, signs off | OpenRouter |
 | business analyst | bounds a vague idea; requirements with IDs (pass 1); final docs (pass 2) | OpenRouter |
+| governance specialist | grants, publication control, audit, change control, deletion log, POPIA (GOV-nn) | OpenRouter |
+| insights analyst | metric definitions, plain-English insights, drill-through, dashboards (BI-nn) | OpenRouter |
+| data engineer | incremental loads, snapshots, idempotency, data quality, FX, freshness, scheduling (DATA-nn) | OpenRouter |
+| ML engineer | point-in-time features, time splits, calibration, cold start, SHAP, MLflow, champion/challenger, drift (ML-nn) | OpenRouter |
 | designer | the house designer (a senior system architect); every run | OpenRouter |
 | security engineer | audits every design, and the real code changes in build runs | OpenRouter |
 | backend engineer, frontend engineer | implement the approved API spec | opencode, via OpenRouter |
@@ -92,7 +96,7 @@ prompt = role_prompt("designer") # team rules + the designer role body
 supervisor graph (which is unchanged):
 
 ```
-design (every run):  team lead plan -> business analyst* -> designer <-> security engineer
+design (every run):  team lead plan -> business analyst* -> specialists* -> designer <-> security engineer
 build (--build):     worktree -> backend engineer* -> frontend engineer* -> QA (writes tests)
                      -> test run -> reviewer -> security engineer (code audit) -> build gate
                         ^--------------- every finding, until all gates pass ---------'
@@ -109,6 +113,16 @@ close:               devops engineer* -> business analyst docs* -> team lead sig
   operator instead of being guessed. Rerun with the answers.
 - The **business analyst** writes requirements with IDs (FR-nn, AC-nn), which
   the designer must trace its design to.
+- The **domain specialists** (governance, insights, data, ML), when staffed, each
+  write a short pack of requirements for their domain before the design
+  (`GOVERNANCE_PACK.md`, `INSIGHTS_PACK.md`, `DATA_PACK.md`, `ML_PACK.md`). The
+  designer traces to them, and the design audit checks the design against them:
+  a required capability the design leaves out is a "Requirement not met" finding.
+- `TEAM_RULES.md` sets the engineering fundamentals every project follows and the
+  order of sources: official standards and documentation first, then
+  freeCodeCamp, W3Schools and GeeksforGeeks as learning references. The
+  knowledge base (`knowledge/system-design/`) summarises them in its own words
+  and links to them; nothing is fetched during a run.
 - Every loop follows the house rule: up to **`MAX_REVISIONS`** rounds, whatever
   the mode. After that the run **escalates** to the operator.
 - The sign-off's verdict line (APPROVED / CHANGES REQUESTED) is **computed in

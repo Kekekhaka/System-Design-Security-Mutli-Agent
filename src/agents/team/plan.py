@@ -17,6 +17,10 @@ from dataclasses import dataclass, field
 # Every role the pipeline can staff, in the order they work.
 PIPELINE_ROLES = (
     "business-analyst",
+    "governance-specialist",
+    "insights-analyst",
+    "data-engineer",
+    "ml-engineer",
     "designer",
     "security-engineer",
     "backend-engineer",
@@ -26,6 +30,9 @@ PIPELINE_ROLES = (
     "devops-engineer",
 )
 ALWAYS_STAFFED = ("designer", "security-engineer")
+# Domain specialists: each writes its domain's requirements before the design, in
+# design-only and build runs alike.
+SPECIALISTS = ("governance-specialist", "insights-analyst", "data-engineer", "ml-engineer")
 ENGINEERS = ("backend-engineer", "frontend-engineer")
 BUILD_ROLES = (*ENGINEERS, "qa-analyst", "reviewer", "devops-engineer")
 ALWAYS_IN_BUILD = ("qa-analyst", "reviewer")
