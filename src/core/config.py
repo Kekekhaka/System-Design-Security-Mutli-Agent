@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     # Model clients refuse any base URL that is not openrouter.ai. Set true only to
     # deliberately allow another endpoint (for example a local model server).
     ALLOW_NON_OPENROUTER: bool = False
+    # OpenRouter provider preferences, sent with every model call.
+    # "deny" skips providers that store prompts or may train on them; "allow" lifts that.
+    OPENROUTER_DATA_COLLECTION: str = "deny"
+    # True sends calls only to providers with a zero-data-retention policy (fewer providers).
+    OPENROUTER_ZDR: bool = False
+    # Provider names OpenRouter must never use, comma-separated (for example "SiliconFlow").
+    OPENROUTER_IGNORE_PROVIDERS: str = ""
     # Output budget per call, reasoning tokens included. DeepSeek V4 Flash can
     # reason past 4096 tokens and return no text at all, so keep this generous.
     LLM_MAX_TOKENS: int = 32000

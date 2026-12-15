@@ -99,7 +99,7 @@ def test_get_llm_applies_reasoning_and_token_overrides(monkeypatch):
     assert isinstance(client, RunnableWithFallbacks)
     for model in (client.runnable, *client.fallbacks):
         assert model.max_tokens == 64000
-        assert model.extra_body == {"reasoning": {"effort": "low"}}
+        assert model.extra_body["reasoning"] == {"effort": "low"}
 
 
 def test_get_llm_defaults_are_unchanged(monkeypatch):
@@ -108,7 +108,7 @@ def test_get_llm_defaults_are_unchanged(monkeypatch):
     client = llm_module.get_llm()
     assert isinstance(client, ChatOpenAI)
     assert client.max_tokens == settings.LLM_MAX_TOKENS
-    assert not client.extra_body
+    assert "reasoning" not in (client.extra_body or {})
 
 
 def test_export_defaults_turn_reasoning_off():
@@ -150,17 +150,58 @@ def test_global_reasoning_effort_applies_when_not_set_per_call(monkeypatch):
 
     client = llm_module.get_llm()
     for model in (client.runnable, *client.fallbacks):
-        assert model.extra_body == {"reasoning": {"effort": "none"}}
+        assert model.extra_body["reasoning"] == {"effort": "none"}
     # An explicit argument still wins.
     explicit = llm_module.get_llm(reasoning_effort="high")
-    assert explicit.runnable.extra_body == {"reasoning": {"effort": "high"}}
+    assert explicit.runnable.extra_body["reasoning"] == {"effort": "high"}
 
 
 def test_no_global_reasoning_effort_leaves_the_model_default(monkeypatch):
     monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "dummy-key")
     monkeypatch.setattr(settings, "OPENROUTER_FALLBACK_MODEL", "")
     monkeypatch.setattr(settings, "LLM_REASONING_EFFORT", "")
+    assert "reasoning" not in (llm_module.get_llm().extra_body or {})
+
+
+def test_every_call_denies_data_collection_by_default(monkeypatch):
+    from src.core.config import Settings
+
+    assert Settings.model_fields["OPENROUTER_DATA_COLLECTION"].default == "deny"
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "dummy-key")
+    monkeypatch.setattr(settings, "OPENROUTER_FALLBACK_MODEL", "fallback/model")
+    monkeypatch.setattr(settings, "OPENROUTER_DATA_COLLECTION", "deny")
+    monkeypatch.setattr(settings, "OPENROUTER_ZDR", False)
+    monkeypatch.setattr(settings, "OPENROUTER_IGNORE_PROVIDERS", "")
+    client = llm_module.get_llm()
+    for model in (client.runnable, *client.fallbacks):
+        assert model.extra_body["provider"] == {"data_collection": "deny"}
+
+
+def test_provider_preferences_carry_zdr_and_ignored_providers(monkeypatch):
+    monkeypatch.setattr(settings, "OPENROUTER_DATA_COLLECTION", "Deny")
+    monkeypatch.setattr(settings, "OPENROUTER_ZDR", True)
+    monkeypatch.setattr(settings, "OPENROUTER_IGNORE_PROVIDERS", " SiliconFlow, ,Alibaba ")
+    assert llm_module.provider_preferences() == {
+        "data_collection": "deny",
+        "zdr": True,
+        "ignore": ["SiliconFlow", "Alibaba"],
+    }
+
+
+def test_provider_preferences_can_be_switched_off(monkeypatch):
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "dummy-key")
+    monkeypatch.setattr(settings, "OPENROUTER_FALLBACK_MODEL", "")
+    monkeypatch.setattr(settings, "LLM_REASONING_EFFORT", "")
+    monkeypatch.setattr(settings, "OPENROUTER_DATA_COLLECTION", "")
+    monkeypatch.setattr(settings, "OPENROUTER_ZDR", False)
+    monkeypatch.setattr(settings, "OPENROUTER_IGNORE_PROVIDERS", "")
     assert not llm_module.get_llm().extra_body
+
+
+def test_a_misspelt_data_collection_policy_is_refused(monkeypatch):
+    monkeypatch.setattr(settings, "OPENROUTER_DATA_COLLECTION", "denied")
+    with pytest.raises(ValueError, match="allow' or 'deny"):
+        llm_module.provider_preferences()
 
 
 def test_deadline_follows_the_wall_clock_not_one_long_join(monkeypatch):

@@ -149,6 +149,29 @@ def require_openrouter(base_url: str) -> None:
     )
 
 
+def provider_preferences() -> dict:
+    """OpenRouter's `provider` routing object built from settings ({} when nothing is set).
+
+    data_collection "deny" keeps prompts away from providers that store or train on
+    them; zdr limits calls to zero-data-retention providers; ignore names providers
+    that must never be used.
+    """
+    prefs: dict = {}
+    policy = settings.OPENROUTER_DATA_COLLECTION.strip().lower()
+    if policy:
+        if policy not in ("allow", "deny"):
+            raise ValueError(
+                f"OPENROUTER_DATA_COLLECTION must be 'allow' or 'deny', not {policy!r}"
+            )
+        prefs["data_collection"] = policy
+    if settings.OPENROUTER_ZDR:
+        prefs["zdr"] = True
+    ignore = [p.strip() for p in settings.OPENROUTER_IGNORE_PROVIDERS.split(",") if p.strip()]
+    if ignore:
+        prefs["ignore"] = ignore
+    return prefs
+
+
 def _chat_model(
     model: str,
     temperature: float,
@@ -156,7 +179,13 @@ def _chat_model(
     reasoning_effort: str | None = None,
 ) -> ChatOpenAI:
     require_openrouter(settings.OPENROUTER_BASE_URL)
-    extra = {"extra_body": {"reasoning": {"effort": reasoning_effort}}} if reasoning_effort else {}
+    body: dict = {}
+    if reasoning_effort:
+        body["reasoning"] = {"effort": reasoning_effort}
+    provider = provider_preferences()
+    if provider:
+        body["provider"] = provider
+    extra = {"extra_body": body} if body else {}
     return ChatOpenAI(
         model=model,
         api_key=settings.OPENROUTER_API_KEY,

@@ -40,6 +40,10 @@ payment flows) via the same retriever, so designs start from a house playbook
 instead of from scratch.
 
 Model: `deepseek/deepseek-v4.1-flash` via OpenRouter (1M context). Chosen by a benchmark of the real designer and audit stages: the most reliable and consistent of the DeepSeek Flash models tried (check OpenRouter for current prices).
+Every call carries OpenRouter provider preferences: `OPENROUTER_DATA_COLLECTION=deny`
+(the default) skips providers that store or train on prompts, `OPENROUTER_ZDR=true`
+limits calls to zero-data-retention providers, and `OPENROUTER_IGNORE_PROVIDERS` names
+providers never to use.
 Set `OPENROUTER_FALLBACK_MODEL` to another OpenRouter model id for automatic
 failover on rate limits or provider outages; startup logs a warning while it is
 unset. `LLM_CALL_TIMEOUT_SECONDS` (default 1200) is a hard deadline on every model call: a
