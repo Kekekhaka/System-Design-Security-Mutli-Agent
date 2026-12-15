@@ -20,6 +20,10 @@ design starts. A model must beat a simple baseline to earn its place.
   time (as-of joins); nothing from after that moment leaks into training.
 - **Time-based splits:** train on the past, validate and test on later
   periods; never shuffle across time for data that changes over time.
+- **Group splits:** one entity (a customer, patient or device) never appears in
+  both training and test data.
+- **Fit on training data only:** scalers, imputers and target encodings are
+  fitted inside each training fold, never on the full dataset.
 - **Baseline first:** a simple rule or model the candidate must beat on the
   agreed metric.
 - **Calibration:** when scores are used as probabilities, check them with a
@@ -35,9 +39,10 @@ design starts. A model must beat a simple baseline to earn its place.
 - **Champion / challenger:** the promotion rule (metric, margin, minimum sample,
   period) is written before the test; challengers run in shadow or on a small
   share first, and rollback is one step.
-- **Drift:** monitor input drift (for example, population stability index) and
-  outcome drift against the training baseline, with thresholds that trigger a
-  review or retraining.
+- **Drift:** monitor input drift (data drift, for example population stability
+  index) and changes in the input-to-outcome relationship (concept drift)
+  against the training baseline, with thresholds that trigger a review or
+  retraining. A failed drift check stops a training run before it builds a model.
 
 ## Produce
 ML_PACK: requirements with IDs (ML-nn), each testable; the evaluation plan and

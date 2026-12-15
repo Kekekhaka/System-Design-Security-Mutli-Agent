@@ -14,6 +14,9 @@
 ## Data quality
 - Schema, not-null, unique, foreign-key, accepted-range and row-count checks against the
   source. Decide per check: blocking (stop the load) or warning (load and alert).
+- Rows that fail a warning check go to a quarantine table with the reason; nothing is
+  silently dropped. A data contract (schema and rules) is agreed with each source owner.
+- Re-fetched late data is deduplicated on the business key before it is merged.
 
 ## Money and currency (FX)
 - Store the original amount and currency, the rate used, its source, type (spot or
@@ -26,4 +29,7 @@
 
 ## Further reading
 - GeeksforGeeks SQL: https://www.geeksforgeeks.org/sql/sql-tutorial/
-- freeCodeCamp articles: https://www.freecodecamp.org/news/
+- freeCodeCamp ETL pipeline handbook (incremental loads, deduplication):
+  https://www.freecodecamp.org/news/the-etl-pipeline-handbook-how-to-build-a-production-grade-pipeline-in-python/
+- freeCodeCamp data quality handbook:
+  https://www.freecodecamp.org/news/data-quality-handbook-data-errors-the-developer-s-role-validation-layers/

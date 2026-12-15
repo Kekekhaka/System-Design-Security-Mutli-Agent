@@ -27,6 +27,9 @@ the operator's approval.
 - **Data quality checks:** schema, nulls, uniqueness, referential integrity,
   accepted ranges and row counts reconciled to the source; each check is
   either blocking (stop the load) or warning (load and alert), decided upfront.
+  Rows that fail a warning check go to a quarantine table with the reason,
+  never silently dropped; a written data contract (schema and rules) is agreed
+  with each source owner.
 - **FX (currency conversion):** name the rate source, rate type (spot or
   average) and rate date; store the original amount, currency and the rate
   used; use decimal types, never floats, for money.

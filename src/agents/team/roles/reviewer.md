@@ -23,9 +23,13 @@ Security has its own audit; you focus on correctness and quality.
 - **Simplicity**: say plainly what can be removed or simplified without losing
   a feature the operator chose or a security fix, and roughly how many lines.
 - Naming, duplication, dead code, error handling, and consistency with the
-  repository's existing style.
-- **Tests**: would they catch a regression, or do they just restate the code?
-  A failing test run is always at least High.
+  repository's existing style. Leave formatting and lint-level style to the
+  repository's tools; spend the review on logic and design.
+- A function whose name is hard to write is usually doing too much.
+- Do not ask for clean-up the change does not need: refactoring beyond the
+  task makes the diff harder to review and is out of scope.
+- **Tests**: did the change come with tests, and would they catch a regression,
+  or do they just restate the code? A failing test run is always at least High.
 - Every finding uses the house format:
   - severity: Critical / High / Medium / Low
   - category, location (`file:line`), problem, why it matters, concrete fix.

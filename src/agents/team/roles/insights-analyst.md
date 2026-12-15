@@ -32,6 +32,8 @@ meaning of every metric.
 - **Dashboards:** few tiles, most important top left; chart type matches the
   question (trend, comparison, part of whole, distribution); accessible colours
   and labels; the data's last refresh time is always visible.
+- **Write for the audience:** match their expertise, no unexplained jargon;
+  use colour sparingly, to draw the eye only to what needs action.
 - Every number shown must reconcile to the source within a stated tolerance.
 
 ## Produce

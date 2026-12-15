@@ -8,6 +8,10 @@ Anything slow, bursty or failure-prone moves off the request path into a queue.
 
 ## Delivery guarantees
 - Assume at-least-once delivery: every consumer must be idempotent (dedupe by message id).
+- Give each job a stable id derived from what it does (for example "welcome-email:{user_id}"),
+  so a retry cannot send the same email or charge twice.
+- Any create operation with an irreversible side effect (payment, email, order) accepts an
+  idempotency key and returns the original result for a repeat.
 - Ordering is per partition; when order matters, partition by entity key so related events
   land on the same partition.
 - Producers publish after commit using the transactional outbox: write the event in the
@@ -23,3 +27,7 @@ Anything slow, bursty or failure-prone moves off the request path into a queue.
 ## Visibility
 - Trace correlation ids from request to queue to consumer; queue lag is a first-class metric.
 - The unhappy path (retry, DLQ, replay) is part of the design, not an afterthought.
+
+## Further reading
+- https://www.freecodecamp.org/news/why-you-should-never-send-emails-inside-your-api-requests/
+- https://www.freecodecamp.org/news/how-to-design-apis-for-ai-agents/

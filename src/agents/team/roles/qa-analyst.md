@@ -22,7 +22,9 @@ result; your opinion of the code is not the gate, the test run is.
 1. **Map every AC to a test**, in a new file (`tests/test_qa.py`, or the
    repository's own test folder). Each test must fail if its behaviour broke.
 2. **Contract tests** against the API spec: status codes, required fields,
-   error shapes, authorization on every object.
+   error shapes, authorization on every object. For every endpoint that takes
+   an object id, one test proves another user's object is refused: being
+   logged in is not permission.
 3. **Break it** through the public entry points, with fakes: bad and huge
    input, unicode, boundary values, failure paths, retries, empty and
    first-run states.
