@@ -66,6 +66,9 @@ services:
       BROWSER_POOL_SIZE: 2
       HARNESS_STARTUP_TIMEOUT_MS: 120000
       LOGGING_LEVEL: info
+      # Search backend. Without it Firecrawl scrapes DuckDuckGo, which blocks
+      # cloud IPs and returns nothing.
+      SEARXNG_ENDPOINT: http://firecrawl-searxng:8080
     ulimits:
       nofile: { soft: 65535, hard: 65535 }
     depends_on:
@@ -81,6 +84,46 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 2560m
     memswap_limit: 3g
+    logging: *logging
+
+  # SearXNG: the metasearch engine behind Firecrawl's /v2/search. Internal only.
+  firecrawl-searxng:
+    image: docker.io/searxng/searxng:${SEARXNG_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?run ./phase2.sh init first}
+      SEARXNG_BIND_ADDRESS: 0.0.0.0
+      SEARXNG_PORT: 8080
+    volumes:
+      # ./phase2.sh copies searxng/settings.yml here; the image chowns the folder.
+      - /opt/dikhaka/searxng/config:/etc/searxng
+      - searxng-cache:/var/cache/searxng
+    networks: [firecrawl]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: *logging
+
+  # Removes the Firecrawl-cloud-only fields (maxAge, storeInCache) that
+  # OpenClaw's plugin sends and the self-hosted API rejects with a 400.
+  firecrawl-shim:
+    image: node:22-alpine
+    restart: unless-stopped
+    user: node
+    command: ["node", "/shim/shim.mjs"]
+    environment:
+      UPSTREAM: http://firecrawl-api:3002
+      PORT: 3003
+    volumes:
+      - ./firecrawl-shim:/shim:ro
+    depends_on: [firecrawl-api]
+    networks: [firecrawl]
+    # Loopback only, for ./phase2.sh check. OpenClaw uses http://firecrawl-shim:3003.
+    ports:
+      - "127.0.0.1:3003:3003"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
     logging: *logging
 
   firecrawl-redis:
@@ -146,7 +189,8 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?run ./phase2.sh init first}
       # Self-hosted Firecrawl runs without auth; the plugin still wants a key.
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:?run ./phase2.sh init first}
-      FIRECRAWL_BASE_URL: http://firecrawl-api:3002
+      # Through the shim, which strips the cloud-only fields the plugin sends.
+      FIRECRAWL_BASE_URL: http://firecrawl-shim:3003
       LEKGOTLA_URL: http://lekgotla-api-1:8000
       LEKGOTLA_TOKEN: ${LEKGOTLA_TOKEN:?run ./phase2.sh init first}
     volumes:
@@ -199,3 +243,4 @@ networks:
 
 volumes:
   firecrawl-pgdata:
+  searxng-cache:

@@ -27,7 +27,7 @@ LEKGOTLA_NETWORK=lekgotla_default
 # The weekly lead job may only research: no Lekgotla, no messaging tool (delivery
 # is handled by --announce).
 LEAD_TOOLS="skills_read,web_search,web_fetch,firecrawl_search,firecrawl_scrape"
-FIRECRAWL_SERVICES=(firecrawl-redis firecrawl-rabbitmq firecrawl-postgres firecrawl-playwright firecrawl-api)
+FIRECRAWL_SERVICES=(firecrawl-redis firecrawl-rabbitmq firecrawl-postgres firecrawl-playwright firecrawl-searxng firecrawl-api firecrawl-shim)
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -37,6 +37,8 @@ dc() { docker compose --project-directory "$HERE" --env-file "$ENV_FILE" -f "$HE
 oc_offline() { dc run -T --rm --no-deps --entrypoint node openclaw-gateway dist/index.js "$@"; }
 # Once the gateway runs: the CLI container shares its network and PID namespaces.
 oc() { dc run --rm openclaw-cli "$@"; }
+# Same, without a TTY, for output that a script parses.
+oc_plain() { dc run -T --rm openclaw-cli "$@"; }
 
 env_get() { [ -f "$ENV_FILE" ] && grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- || true; }
 
@@ -84,6 +86,16 @@ PY
   echo "  saved TELEGRAM_BOT_TOKEN"
 }
 
+# SearXNG (Firecrawl's search backend): its secret and settings file. Safe to
+# re-run; ./phase2.sh up calls it so existing installs pick it up.
+prepare_searxng() {
+  umask 077
+  touch "$ENV_FILE"; chmod 600 "$ENV_FILE"
+  ensure_secret SEARXNG_SECRET
+  sudo install -D -m 644 "$HERE/searxng/settings.yml" "$STATE/searxng/config/settings.yml"
+  echo "  searxng settings in $STATE/searxng/config"
+}
+
 mint_lekgotla_token() {
   say "Minting a 30-day Lekgotla service token for OpenClaw"
   local token
@@ -115,6 +127,7 @@ cmd_init() {
   ensure_secret OPENCLAW_GATEWAY_TOKEN
   ensure_secret FC_POSTGRES_PASSWORD
   ensure_secret FIRECRAWL_API_KEY
+  prepare_searxng
   # Same OpenRouter key as Lekgotla (owner's choice): copied, never printed.
   VALUE="$(grep -E '^OPENROUTER_API_KEY=' "$LEKGOTLA_DIR/.env" | tail -1 | cut -d= -f2-)"
   [[ "$VALUE" == sk-or-v1-* ]] || die "no OpenRouter key in $LEKGOTLA_DIR/.env"
@@ -159,6 +172,8 @@ cmd_onboard() {
 }
 
 cmd_up() {
+  say "SearXNG settings"
+  prepare_searxng
   say "Starting Firecrawl and OpenClaw"
   dc up -d "${FIRECRAWL_SERVICES[@]}" openclaw-gateway
   say "Waiting for health (up to 3 minutes)"
@@ -195,6 +210,40 @@ print(("PASS" if ok else "FAIL") + f"  firecrawl scrape: success={body.get('succ
 raise SystemExit(0 if ok else 1)
 PY
 
+  say "2b. Search, and an OpenClaw-style scrape, through the shim"
+  FIRECRAWL_API_KEY="$(env_get FIRECRAWL_API_KEY)" python3 - <<'PY' || failed=1
+import json, os, urllib.error, urllib.request
+
+def post(path, payload):
+    req = urllib.request.Request(
+        "http://127.0.0.1:3003" + path, data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json",
+                 "Authorization": "Bearer " + os.environ["FIRECRAWL_API_KEY"]})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as exc:
+        return {"success": False, "error": f"HTTP {exc.code}: {exc.read()[:300].decode(errors='replace')}"}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+ok = True
+found = post("/v2/search", {"query": "Power BI developer Johannesburg", "limit": 5})
+web = (found.get("data") or {}).get("web") or []
+good = bool(found.get("success")) and len(web) > 0
+ok = ok and good
+print(("PASS" if good else "FAIL") + f"  search: results={len(web)} {found.get('error') or ''}")
+
+# The body OpenClaw's plugin sends, cloud-only fields included.
+page = post("/v2/scrape", {"url": "https://example.com", "formats": ["markdown"], "onlyMainContent": True,
+                           "timeout": 60000, "maxAge": 172800000, "proxy": "auto", "storeInCache": True})
+md = (page.get("data") or {}).get("markdown") or ""
+good = bool(page.get("success")) and len(md.strip()) >= 100
+ok = ok and good
+print(("PASS" if good else "FAIL") + f"  scrape via shim: markdown_chars={len(md)} {page.get('error') or ''}")
+raise SystemExit(0 if ok else 1)
+PY
+
   say "3. OpenClaw gateway health"
   curl -fsS -m 5 http://127.0.0.1:18789/healthz && echo || failed=1
 
@@ -226,6 +275,13 @@ cmd_lock() {
 cmd_cron() {
   local owner; owner="$(env_get TELEGRAM_OWNER_ID)"
   [ -n "$owner" ] || die "run ./phase2.sh lock <TELEGRAM_ID> first"
+  # Replace, never duplicate: drop any earlier "Weekly leads" job first.
+  local id
+  for id in $(oc_plain cron list --all 2>/dev/null | tr -d '\r' \
+      | grep -E '^[0-9a-f]{8}-[0-9a-f-]{27} .*Weekly leads' | awk '{print $1}'); do
+    echo "  replacing old Weekly leads job $id"
+    oc_plain cron remove "$id" >/dev/null
+  done
   oc cron create "0 7 * * 1" \
     "Use the lead-finder skill and report this week's leads." \
     --name "Weekly leads" \

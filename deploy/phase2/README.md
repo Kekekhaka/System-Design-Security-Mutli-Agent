@@ -13,6 +13,8 @@ Adds two things next to Lekgotla on the same VM:
 |---|---|---|
 | OpenClaw gateway | `127.0.0.1:18789` | the VM only (SSH tunnel for the dashboard) |
 | Firecrawl API | `127.0.0.1:3002` | the VM and OpenClaw only; it has no auth |
+| Firecrawl shim | `127.0.0.1:3003` | the VM and OpenClaw only (see below) |
+| SearXNG (search backend) | Docker network only | Firecrawl only |
 | Firecrawl Redis, RabbitMQ, Postgres | Docker network only | Firecrawl only |
 | Lekgotla | Docker network `lekgotla_default` | OpenClaw only, never Firecrawl |
 | Secrets | `/opt/dikhaka/.env`, mode 600 | not in the repo, never printed |
@@ -45,6 +47,19 @@ Maintenance:
 - `./phase2.sh logs [service]` and `./phase2.sh cli <openclaw args>`.
 - After the first good run, pin `OPENCLAW_IMAGE` and `FIRECRAWL_TAG` in
   `/opt/dikhaka/.env` to the versions that worked.
+
+## Search and the shim
+
+- **SearXNG** gives Firecrawl's `/v2/search` real results. Without
+  `SEARXNG_ENDPOINT`, self-hosted Firecrawl scrapes DuckDuckGo, which blocks
+  cloud IPs, so every search returns nothing.
+- **`firecrawl-shim`** (`firecrawl-shim/shim.mjs`) sits between OpenClaw and
+  Firecrawl. OpenClaw's plugin always sends `maxAge` and `storeInCache`, which
+  only Firecrawl's cloud accepts; the self-hosted API answers
+  `400 Unrecognized key in body`. The shim drops those two fields and forwards
+  the rest.
+- `./phase2.sh check` step 2b runs a search and an OpenClaw-style scrape
+  through the shim.
 
 ## Memory
 

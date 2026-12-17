@@ -1,0 +1,25 @@
+# SearXNG for Firecrawl's /v2/search (SEARXNG_ENDPOINT). Without it,
+# self-hosted Firecrawl falls back to scraping DuckDuckGo, which blocks cloud
+# IPs, so every search came back empty.
+#
+# Internal only: on the `firecrawl` Docker network, never published. The
+# secret key comes from SEARXNG_SECRET (in /opt/dikhaka/.env), not this file.
+# ./phase2.sh copies this file to /opt/dikhaka/searxng/ before starting it.
+
+use_default_settings: true
+
+general:
+  instance_name: "dikhaka-search"
+
+server:
+  # No public users, so no bot limiter (and no Valkey needed).
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+search:
+  safe_search: 0
+  # Firecrawl asks for format=json; SearXNG answers 403 unless it is listed.
+  formats:
+    - html
+    - json

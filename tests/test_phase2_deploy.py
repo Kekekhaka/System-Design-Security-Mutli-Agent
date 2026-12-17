@@ -28,7 +28,7 @@ def test_every_published_port_is_loopback_only():
         assert str(port).startswith("127.0.0.1:"), f"{name} publishes {port} beyond loopback"
 
 
-@pytest.mark.parametrize("name", ["firecrawl-redis", "firecrawl-rabbitmq", "firecrawl-postgres", "firecrawl-playwright"])
+@pytest.mark.parametrize("name", ["firecrawl-redis", "firecrawl-rabbitmq", "firecrawl-postgres", "firecrawl-playwright", "firecrawl-searxng"])
 def test_firecrawl_internals_are_never_published(name):
     assert not SERVICES[name].get("ports")
 
@@ -54,6 +54,25 @@ def test_only_the_gateway_gets_the_model_and_bot_secrets():
         if name.startswith("firecrawl"):
             for secret in ("OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "LEKGOTLA_TOKEN", "OPENCLAW_GATEWAY_TOKEN"):
                 assert secret not in env, f"{name} gets {secret}"
+
+
+def test_search_goes_through_searxng_and_openclaw_through_the_shim():
+    # Without SEARXNG_ENDPOINT, self-hosted Firecrawl scrapes DuckDuckGo, which
+    # blocks cloud IPs: every search came back empty.
+    assert SERVICES["firecrawl-api"]["environment"]["SEARXNG_ENDPOINT"] == "http://firecrawl-searxng:8080"
+    assert SERVICES["openclaw-gateway"]["environment"]["FIRECRAWL_BASE_URL"] == "http://firecrawl-shim:3003"
+    assert SERVICES["firecrawl-shim"]["environment"]["UPSTREAM"] == "http://firecrawl-api:3002"
+    shim = SERVICES["firecrawl-shim"]
+    assert shim["read_only"] is True and shim["cap_drop"] == ["ALL"] and shim["user"] == "node"
+
+
+def test_searxng_answers_json_and_keeps_its_secret_out_of_the_repo():
+    settings = yaml.safe_load((PHASE2 / "searxng" / "settings.yml").read_text(encoding="utf-8"))
+    assert "json" in settings["search"]["formats"]
+    assert settings["server"]["limiter"] is False
+    assert "secret_key" not in settings.get("server", {})
+    assert SERVICES["firecrawl-searxng"]["environment"]["SEARXNG_SECRET"].startswith("${SEARXNG_SECRET:?")
+    assert "ensure_secret SEARXNG_SECRET" in (PHASE2 / "phase2.sh").read_text(encoding="utf-8")
 
 
 # --- OpenClaw settings ------------------------------------------------------------
@@ -85,6 +104,13 @@ def test_skills_can_be_read_and_the_lead_job_is_capped():
     text = (PHASE2 / "phase2.sh").read_text(encoding="utf-8")
     assert 'LEAD_TOOLS="skills_read,web_search,web_fetch,firecrawl_search,firecrawl_scrape"' in text
     assert '--tools "$LEAD_TOOLS"' in text
+
+
+def test_cron_step_replaces_the_old_job_instead_of_adding_one():
+    text = (PHASE2 / "phase2.sh").read_text(encoding="utf-8")
+    cron = text[text.index("cmd_cron() {"):text.index("cmd_token() {")]
+    assert cron.index("cron list --all") < cron.index("cron remove") < cron.index("oc cron create")
+    assert "Weekly leads" in cron.split("oc cron create")[0]
 
 
 def test_telegram_needs_pairing_and_groups_are_off():
@@ -253,3 +279,68 @@ def test_bridge_rejects_unknown_tools_and_methods(fake_lekgotla):
     ])
     codes = {r["id"]: r["error"]["code"] for r in replies}
     assert codes == {7: -32602, 8: -32601}
+
+
+# --- Firecrawl shim against a fake Firecrawl --------------------------------------
+
+class FakeFirecrawl(BaseHTTPRequestHandler):
+    received: list = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeFirecrawl.received.append((self.path, self.headers.get("Authorization"), body))
+        reply = json.dumps({"success": True, "data": {"markdown": "# ok"}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(reply)))
+        self.end_headers()
+        self.wfile.write(reply)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def shim_url():
+    if not NODE:
+        pytest.skip("node not installed")
+    FakeFirecrawl.received = []
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), FakeFirecrawl)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    proc = subprocess.Popen(
+        [NODE, str(PHASE2 / "firecrawl-shim" / "shim.mjs")],
+        stdout=subprocess.PIPE, text=True,
+        env={**os.environ, "UPSTREAM": f"http://127.0.0.1:{upstream.server_address[1]}",
+             "PORT": "0", "HOST": "127.0.0.1"},
+    )
+    try:
+        port = re.search(r"on :(\d+)", proc.stdout.readline()).group(1)
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        proc.kill()
+        proc.wait(timeout=10)
+        upstream.shutdown()
+
+
+def post_json(url: str, payload: dict) -> dict:
+    import urllib.request
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json", "Authorization": "Bearer k"})
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.load(resp)
+
+
+def test_shim_strips_cloud_only_scrape_fields(shim_url):
+    sent = {"url": "https://example.com", "formats": ["markdown"], "onlyMainContent": True,
+            "timeout": 60000, "maxAge": 172800000, "proxy": "auto", "storeInCache": True}
+    assert post_json(shim_url + "/v2/scrape", sent)["success"] is True
+    path, auth, body = FakeFirecrawl.received[0]
+    assert path == "/v2/scrape" and auth == "Bearer k"
+    assert body == {k: v for k, v in sent.items() if k not in ("maxAge", "storeInCache")}
+
+
+def test_shim_strips_them_inside_search_scrape_options(shim_url):
+    post_json(shim_url + "/v2/search", {"query": "q", "limit": 3,
+                                        "scrapeOptions": {"formats": ["markdown"], "maxAge": 1}})
+    _, _, body = FakeFirecrawl.received[0]
+    assert body == {"query": "q", "limit": 3, "scrapeOptions": {"formats": ["markdown"]}}
