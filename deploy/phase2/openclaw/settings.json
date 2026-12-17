@@ -13,7 +13,7 @@
   {"path": "tools.sessions.visibility", "value": "agent"},
   {"path": "browser.enabled", "value": false},
 
-  {"path": "plugins.allow", "value": ["openrouter", "telegram", "firecrawl", "web-readability", "memory-core", "bundle-mcp"]},
+  {"path": "plugins.allow", "value": ["openrouter", "telegram", "firecrawl", "web-readability", "memory-core"]},
   {"path": "plugins.entries.firecrawl.enabled", "value": true},
   {"path": "tools.web.search.provider", "value": "firecrawl"},
   {"path": "tools.web.fetch.provider", "value": "firecrawl"},
