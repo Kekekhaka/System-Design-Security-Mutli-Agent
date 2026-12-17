@@ -10,6 +10,7 @@
 #   ./phase2.sh lock <TELEGRAM_ID>    only your Telegram account may use the bot
 #   ./phase2.sh cron                  weekly lead run, Monday 07:00 SAST
 #   ./phase2.sh token                 re-mint the Lekgotla token (it lasts 30 days)
+#   ./phase2.sh telegram              replace the Telegram bot token (checked with Telegram first)
 #   ./phase2.sh cli <args...>         any openclaw CLI command
 #
 # Secrets live in /opt/dikhaka/.env (mode 600), never in this repo and never on
@@ -59,6 +60,26 @@ ensure_secret() {
   if [ -z "$(env_get "$1")" ]; then VALUE="$(random_secret)" env_set "$1"; echo "  generated $1"; else echo "  kept $1"; fi
 }
 
+# Asks for the bot token (hidden), checks it with Telegram's getMe, then saves it.
+# The token goes to python through the environment, never argv or the screen.
+ask_telegram_token() {
+  local tg
+  read -rsp "  Paste the Telegram bot token from BotFather (hidden): " tg; echo
+  tg="$(printf '%s' "$tg" | tr -d '[:space:]')"
+  [[ "$tg" =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]] || die "that does not look like a bot token (123456789:AA...)"
+  TG="$tg" python3 - <<'PY' || die "Telegram rejected that token: copy it again from BotFather (/mybots > your bot > API Token)"
+import json, os, urllib.error, urllib.request
+try:
+    with urllib.request.urlopen(f"https://api.telegram.org/bot{os.environ['TG']}/getMe", timeout=15) as r:
+        bot = json.load(r)["result"]
+except urllib.error.HTTPError as exc:
+    raise SystemExit(f"  Telegram said HTTP {exc.code}")
+print(f"  Telegram accepted the token for @{bot['username']}")
+PY
+  VALUE="$tg" env_set TELEGRAM_BOT_TOKEN; unset tg
+  echo "  saved TELEGRAM_BOT_TOKEN"
+}
+
 mint_lekgotla_token() {
   say "Minting a 30-day Lekgotla service token for OpenClaw"
   local token
@@ -95,15 +116,7 @@ cmd_init() {
   [[ "$VALUE" == sk-or-v1-* ]] || die "no OpenRouter key in $LEKGOTLA_DIR/.env"
   VALUE="$VALUE" env_set OPENROUTER_API_KEY; unset VALUE
   echo "  copied OPENROUTER_API_KEY from Lekgotla"
-  if [ -z "$(env_get TELEGRAM_BOT_TOKEN)" ]; then
-    local tg
-    read -rsp "  Paste the Telegram bot token from BotFather (hidden): " tg; echo
-    [[ "$tg" =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]] || die "that does not look like a bot token (123456789:AA...)"
-    VALUE="$tg" env_set TELEGRAM_BOT_TOKEN; unset tg
-    echo "  saved TELEGRAM_BOT_TOKEN"
-  else
-    echo "  kept TELEGRAM_BOT_TOKEN"
-  fi
+  if [ -z "$(env_get TELEGRAM_BOT_TOKEN)" ]; then ask_telegram_token; else echo "  kept TELEGRAM_BOT_TOKEN"; fi
   [ -n "$(env_get LEKGOTLA_TOKEN)" ] || mint_lekgotla_token
 
   say "Done. Next: ./phase2.sh onboard"
@@ -186,7 +199,7 @@ PY
   say "5. OpenClaw security audit"
   oc security audit --deep || failed=1
   say "6. Lekgotla MCP tool"
-  oc mcp doctor lekgotla --probe || failed=1
+  oc mcp probe lekgotla || failed=1
   say "7. Telegram channel"
   oc channels status --probe || failed=1
 
@@ -234,7 +247,8 @@ case "${1:-}" in
   lock) shift; cmd_lock "$@" ;;
   cron) cmd_cron ;;
   token) cmd_token ;;
+  telegram) ask_telegram_token; dc up -d openclaw-gateway; say "Gateway restarted with the new bot token." ;;
   cli) shift; oc "$@" ;;
   logs) shift; dc logs --tail 100 "${@:-openclaw-gateway}" ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
 esac

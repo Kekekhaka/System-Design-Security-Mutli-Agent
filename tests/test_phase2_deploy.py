@@ -64,6 +64,13 @@ def test_shell_files_and_ui_tools_are_denied():
     assert SETTINGS["tools.exec.security"] == "deny"
     assert SETTINGS["tools.elevated.enabled"] is False
     assert SETTINGS["tools.profile"] == "messaging"
+    assert SETTINGS["browser.enabled"] is False
+
+
+def test_telegram_token_is_checked_with_telegram_before_saving():
+    text = (PHASE2 / "phase2.sh").read_text(encoding="utf-8")
+    assert "getMe" in text and "os.environ['TG']" in text
+    assert "telegram) ask_telegram_token" in text
 
 
 def test_telegram_needs_pairing_and_groups_are_off():

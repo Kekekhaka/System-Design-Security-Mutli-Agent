@@ -11,6 +11,7 @@
   {"path": "tools.elevated.enabled", "value": false},
   {"path": "tools.agentToAgent.enabled", "value": false},
   {"path": "tools.sessions.visibility", "value": "agent"},
+  {"path": "browser.enabled", "value": false},
 
   {"path": "plugins.entries.firecrawl.enabled", "value": true},
   {"path": "tools.web.search.provider", "value": "firecrawl"},
