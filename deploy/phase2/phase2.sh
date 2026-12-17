@@ -162,7 +162,7 @@ cmd_check() {
   FIRECRAWL_API_KEY="$(env_get FIRECRAWL_API_KEY)" python3 - <<'PY' || failed=1
 import json, os, urllib.request
 req = urllib.request.Request(
-    "http://127.0.0.1:3002/v1/scrape",
+    "http://127.0.0.1:3002/v2/scrape",
     data=json.dumps({"url": "https://example.com", "formats": ["markdown"]}).encode(),
     headers={"Content-Type": "application/json",
              "Authorization": "Bearer " + os.environ["FIRECRAWL_API_KEY"]},
@@ -181,8 +181,8 @@ PY
   say "3. OpenClaw gateway health"
   curl -fsS -m 5 http://127.0.0.1:18789/healthz && echo || failed=1
 
-  say "4. OpenClaw doctor"
-  oc doctor || failed=1
+  say "4. OpenClaw doctor (read-only lint, no repairs)"
+  oc doctor --lint || failed=1
   say "5. OpenClaw security audit"
   oc security audit --deep || failed=1
   say "6. Lekgotla MCP tool"
