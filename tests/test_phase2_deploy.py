@@ -73,6 +73,13 @@ def test_telegram_token_is_checked_with_telegram_before_saving():
     assert "telegram) ask_telegram_token" in text
 
 
+def test_only_the_plugins_we_use_may_load():
+    allow = SETTINGS["plugins.allow"]
+    assert {"openrouter", "telegram", "firecrawl"} <= set(allow)
+    for unused in ("browser", "cua-computer", "linux-node", "file-transfer", "github", "anthropic", "openai"):
+        assert unused not in allow
+
+
 def test_telegram_needs_pairing_and_groups_are_off():
     assert SETTINGS["channels.telegram.dmPolicy"] == "pairing"
     assert SETTINGS["channels.telegram.groupPolicy"] == "disabled"

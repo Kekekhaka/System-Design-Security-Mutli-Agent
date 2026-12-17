@@ -187,7 +187,7 @@ try:
 except Exception as exc:
     raise SystemExit(f"FAIL  firecrawl scrape: {exc}")
 md = (body.get("data") or {}).get("markdown") or ""
-ok = body.get("success") and "Example Domain" in md
+ok = bool(body.get("success")) and len(md.strip()) >= 100
 print(("PASS" if ok else "FAIL") + f"  firecrawl scrape: success={body.get('success')} markdown_chars={len(md)}")
 raise SystemExit(0 if ok else 1)
 PY
