@@ -1,0 +1,201 @@
+# Phase 2 on the Oracle VM: Firecrawl (self-hosted scraper) and OpenClaw (the
+# Telegram assistant). Run it through ./phase2.sh, which passes the project name,
+# the secrets file (/opt/dikhaka/.env) and this file.
+#
+# Exposure rules (also checked by tests/test_phase2_deploy.py):
+# - Every published port is bound to 127.0.0.1. Docker-published ports bypass the
+#   host firewall, so "3002:3002" would put the unauthenticated Firecrawl API on
+#   the public IP.
+# - Firecrawl's Redis, RabbitMQ and Postgres are never published.
+# - Each container gets only the secrets it needs (no shared env_file).
+#
+# Memory: 12 GB VM + 4 GB swap. Lekgotla uses about 1 GB. The limits below add up
+# to about 7.5 GB, leaving room for the OS and spikes.
+
+name: dikhaka
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # --- Firecrawl --------------------------------------------------------------
+  # Official images publish linux/arm64. Pin FIRECRAWL_TAG to a release once a
+  # working combination is confirmed.
+  firecrawl-playwright:
+    image: ghcr.io/firecrawl/playwright-service:${FIRECRAWL_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      BLOCK_MEDIA: "true"
+      MAX_CONCURRENT_PAGES: 2
+    networks: [firecrawl]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 1536m
+    memswap_limit: 2g
+    tmpfs:
+      - /tmp/.cache:noexec,nosuid,size=512m
+    logging: *logging
+
+  firecrawl-api:
+    image: ghcr.io/firecrawl/firecrawl:${FIRECRAWL_TAG:-latest}
+    restart: unless-stopped
+    command: node dist/src/harness.js --start-docker
+    environment:
+      HOST: "0.0.0.0"
+      PORT: 3002
+      WORKER_PORT: 3005
+      ENV: local
+      USE_DB_AUTHENTICATION: "false"
+      REDIS_URL: redis://firecrawl-redis:6379
+      REDIS_RATE_LIMIT_URL: redis://firecrawl-redis:6379
+      PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright:3000/scrape
+      NUQ_RABBITMQ_URL: amqp://firecrawl-rabbitmq:5672
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${FC_POSTGRES_PASSWORD:?run ./phase2.sh init first}
+      POSTGRES_DB: postgres
+      POSTGRES_HOST: firecrawl-postgres
+      POSTGRES_PORT: 5432
+      # Small VM: few workers, low concurrency.
+      NUM_WORKERS_PER_QUEUE: 2
+      CRAWL_CONCURRENT_REQUESTS: 2
+      MAX_CONCURRENT_JOBS: 2
+      BROWSER_POOL_SIZE: 2
+      HARNESS_STARTUP_TIMEOUT_MS: 120000
+      LOGGING_LEVEL: info
+    ulimits:
+      nofile: { soft: 65535, hard: 65535 }
+    depends_on:
+      firecrawl-redis: { condition: service_started }
+      firecrawl-playwright: { condition: service_started }
+      firecrawl-rabbitmq: { condition: service_healthy }
+      firecrawl-postgres: { condition: service_healthy }
+    networks: [firecrawl]
+    # Loopback only, for the smoke test from the VM. OpenClaw reaches it over the
+    # Docker network as http://firecrawl-api:3002.
+    ports:
+      - "127.0.0.1:3002:3002"
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2560m
+    memswap_limit: 3g
+    logging: *logging
+
+  firecrawl-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --bind 0.0.0.0 --maxmemory 192mb --maxmemory-policy allkeys-lru
+    networks: [firecrawl]
+    mem_limit: 256m
+    logging: *logging
+
+  firecrawl-rabbitmq:
+    image: rabbitmq:3-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks: [firecrawl]
+    mem_limit: 512m
+    logging: *logging
+
+  firecrawl-postgres:
+    image: ghcr.io/firecrawl/nuq-postgres:${FIRECRAWL_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${FC_POSTGRES_PASSWORD:?run ./phase2.sh init first}
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    volumes:
+      - firecrawl-pgdata:/var/lib/postgresql/data
+    networks: [firecrawl]
+    mem_limit: 512m
+    logging: *logging
+
+  # --- OpenClaw ---------------------------------------------------------------
+  # Official image (linux/arm64 published). Pin OPENCLAW_IMAGE to a version tag
+  # after the first successful start.
+  openclaw-gateway:
+    image: ${OPENCLAW_IMAGE:-ghcr.io/openclaw/openclaw:latest}
+    restart: unless-stopped
+    init: true
+    environment: &openclaw-env
+      HOME: /home/node
+      OPENCLAW_HOME: /home/node
+      TERM: xterm-256color
+      OPENCLAW_STATE_DIR: /home/node/.openclaw
+      OPENCLAW_CONFIG_PATH: /home/node/.openclaw/openclaw.json
+      OPENCLAW_CONFIG_DIR: /home/node/.openclaw
+      OPENCLAW_WORKSPACE_DIR: /home/node/.openclaw/workspace
+      OPENCLAW_GATEWAY_PORT: "18789"
+      OPENCLAW_DISABLE_BONJOUR: "1"
+      TZ: Africa/Johannesburg
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?run ./phase2.sh init first}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?run ./phase2.sh init first}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?run ./phase2.sh init first}
+      # Self-hosted Firecrawl runs without auth; the plugin still wants a key.
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:?run ./phase2.sh init first}
+      FIRECRAWL_BASE_URL: http://firecrawl-api:3002
+      LEKGOTLA_URL: http://lekgotla-api-1:8000
+      LEKGOTLA_TOKEN: ${LEKGOTLA_TOKEN:?run ./phase2.sh init first}
+    volumes:
+      - /opt/dikhaka/openclaw/config:/home/node/.openclaw
+      - /opt/dikhaka/openclaw/workspace:/home/node/.openclaw/workspace
+      - /opt/dikhaka/openclaw/secrets:/home/node/.config/openclaw
+      - ./lekgotla-mcp:/opt/lekgotla-mcp:ro
+    command: ["node", "dist/index.js", "gateway", "--bind", "lan", "--port", "18789"]
+    # Loopback only: reach the dashboard through an SSH tunnel.
+    ports:
+      - "127.0.0.1:18789:18789"
+    cap_drop: [NET_RAW, NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "dist/docker-healthcheck.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # firecrawl: to scrape. lekgotla: to call the design API. Firecrawl itself is
+    # NOT on the lekgotla network, so a scraped page cannot steer it at Lekgotla.
+    networks: [firecrawl, lekgotla]
+    mem_limit: 2g
+    memswap_limit: 2560m
+    logging: *logging
+
+  # One-off CLI container sharing the gateway's network and PID namespaces, as in
+  # OpenClaw's own compose file: ./phase2.sh cli <args>
+  openclaw-cli:
+    image: ${OPENCLAW_IMAGE:-ghcr.io/openclaw/openclaw:latest}
+    profiles: [cli]
+    network_mode: "service:openclaw-gateway"
+    pid: "service:openclaw-gateway"
+    environment: *openclaw-env
+    volumes:
+      - /opt/dikhaka/openclaw/config:/home/node/.openclaw
+      - /opt/dikhaka/openclaw/workspace:/home/node/.openclaw/workspace
+      - /opt/dikhaka/openclaw/secrets:/home/node/.config/openclaw
+      - ./lekgotla-mcp:/opt/lekgotla-mcp:ro
+    cap_drop: [NET_RAW, NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["node", "dist/index.js"]
+    depends_on: [openclaw-gateway]
+
+networks:
+  firecrawl:
+  lekgotla:
+    external: true
+    name: lekgotla_default
+
+volumes:
+  firecrawl-pgdata:

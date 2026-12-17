@@ -1,0 +1,29 @@
+[
+  {"path": "gateway.mode", "value": "local"},
+  {"path": "gateway.bind", "value": "lan"},
+  {"path": "agents.defaults.model.primary", "value": "openrouter/deepseek/deepseek-v4.1-flash"},
+  {"path": "session.dmScope", "value": "per-channel-peer"},
+
+  {"path": "tools.profile", "value": "messaging"},
+  {"path": "tools.alsoAllow", "value": ["web_fetch", "web_search", "firecrawl_search", "firecrawl_scrape"]},
+  {"path": "tools.deny", "value": ["group:runtime", "group:fs", "group:ui", "group:nodes", "group:automation", "sessions_spawn", "sessions_send"]},
+  {"path": "tools.exec.security", "value": "deny"},
+  {"path": "tools.elevated.enabled", "value": false},
+  {"path": "tools.agentToAgent.enabled", "value": false},
+  {"path": "tools.sessions.visibility", "value": "agent"},
+
+  {"path": "plugins.entries.firecrawl.enabled", "value": true},
+  {"path": "tools.web.search.provider", "value": "firecrawl"},
+  {"path": "tools.web.fetch.provider", "value": "firecrawl"},
+
+  {"path": "channels.telegram.dmPolicy", "value": "pairing"},
+  {"path": "channels.telegram.groupPolicy", "value": "disabled"},
+
+  {"path": "mcp.servers.lekgotla", "value": {
+    "command": "node",
+    "args": ["/opt/lekgotla-mcp/server.mjs"],
+    "env": {"LEKGOTLA_URL": "${LEKGOTLA_URL}", "LEKGOTLA_TOKEN": "${LEKGOTLA_TOKEN}"},
+    "requestTimeoutMs": 1560000,
+    "enabled": true
+  }}
+]
