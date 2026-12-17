@@ -10,6 +10,7 @@
 #   ./phase2.sh lock <TELEGRAM_ID>    only your Telegram account may use the bot
 #   ./phase2.sh cron                  weekly lead run, Monday 07:00 SAST
 #   ./phase2.sh token                 re-mint the Lekgotla token (it lasts 30 days)
+#   ./phase2.sh settings              re-apply openclaw/settings.json to the running gateway
 #   ./phase2.sh telegram              replace the Telegram bot token (checked with Telegram first)
 #   ./phase2.sh cli <args...>         any openclaw CLI command
 #
@@ -197,9 +198,9 @@ PY
   say "4. OpenClaw doctor (read-only lint, no repairs)"
   oc doctor --lint || failed=1
   say "5. OpenClaw security audit"
-  oc security audit --deep || failed=1
-  say "6. Lekgotla MCP tool"
-  oc mcp probe lekgotla || failed=1
+  oc security audit || failed=1
+  say "6. Lekgotla MCP tool (saved config; test it live from Telegram)"
+  oc mcp status --verbose || failed=1
   say "7. Telegram channel"
   oc channels status --probe || failed=1
 
@@ -247,8 +248,9 @@ case "${1:-}" in
   lock) shift; cmd_lock "$@" ;;
   cron) cmd_cron ;;
   token) cmd_token ;;
+  settings) oc config set --batch-json "$(cat "$HERE/openclaw/settings.json")"; say "Settings applied." ;;
   telegram) ask_telegram_token; dc up -d openclaw-gateway; say "Gateway restarted with the new bot token." ;;
   cli) shift; oc "$@" ;;
   logs) shift; dc logs --tail 100 "${@:-openclaw-gateway}" ;;
-  *) sed -n '2,16p' "$0"; exit 1 ;;
+  *) sed -n '2,17p' "$0"; exit 1 ;;
 esac

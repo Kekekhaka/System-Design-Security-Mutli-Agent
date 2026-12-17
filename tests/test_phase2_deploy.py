@@ -63,7 +63,7 @@ def test_shell_files_and_ui_tools_are_denied():
     assert {"group:runtime", "group:fs", "group:ui", "group:nodes", "group:automation"} <= deny
     assert SETTINGS["tools.exec.security"] == "deny"
     assert SETTINGS["tools.elevated.enabled"] is False
-    assert SETTINGS["tools.profile"] == "messaging"
+    assert SETTINGS["tools.profile"] == "minimal"
     assert SETTINGS["browser.enabled"] is False
 
 

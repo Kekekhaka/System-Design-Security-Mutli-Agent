@@ -4,8 +4,8 @@
   {"path": "agents.defaults.model.primary", "value": "openrouter/deepseek/deepseek-v4.1-flash"},
   {"path": "session.dmScope", "value": "per-channel-peer"},
 
-  {"path": "tools.profile", "value": "messaging"},
-  {"path": "tools.alsoAllow", "value": ["web_fetch", "web_search", "firecrawl_search", "firecrawl_scrape"]},
+  {"path": "tools.profile", "value": "minimal"},
+  {"path": "tools.alsoAllow", "value": ["message", "web_fetch", "web_search", "firecrawl_search", "firecrawl_scrape", "bundle-mcp"]},
   {"path": "tools.deny", "value": ["group:runtime", "group:fs", "group:ui", "group:nodes", "group:automation", "sessions_spawn", "sessions_send"]},
   {"path": "tools.exec.security", "value": "deny"},
   {"path": "tools.elevated.enabled", "value": false},
