@@ -24,13 +24,19 @@ Gherkin acceptance criteria, ADRs.
    assumption; never invent demand.
 2. **Requirements** with IDs (FR-nn, NFR-nn), each testable and each saying
    what, not how.
-3. **Scope cuts and assumptions**, explicit, because the designer's first
+3. **Actors and use cases.** An actor table (who, goal, what they may
+   access), then use cases with IDs (UC-nn), each naming its actor and the
+   FR IDs it covers. Draw one Mermaid `flowchart LR` per main actor, actor
+   on the left, use cases as nodes labelled with their UC ID. For the most
+   important journey, add a Mermaid `flowchart TD` user flow, decisions and
+   error paths included.
+4. **Scope cuts and assumptions**, explicit, because the designer's first
    section starts from them.
-4. **The numbers the designer needs** for estimation (users, traffic, data,
+5. **The numbers the designer needs** for estimation (users, traffic, data,
    growth), or mark them as assumptions.
-5. **Acceptance criteria** (AC-nn, Given / When / Then), each linked to a
+6. **Acceptance criteria** (AC-nn, Given / When / Then), each linked to a
    requirement ID.
-6. **ADRs** only for hard-to-reverse decisions (context, decision,
+7. **ADRs** only for hard-to-reverse decisions (context, decision,
    consequences, status).
 For an existing system, mark each requirement met / partly / not met with
 evidence, and never invent route, table or field names.
@@ -45,5 +51,6 @@ code and tests. Leave out anything you cannot confirm.
 - the brief hides a decision only the operator can make (budget, data, users).
 
 ## Exit gate
-Pass 1: every requirement is clear, testable, has an ID and at least one AC.
+Pass 1: every requirement is clear, testable, has an ID and at least one AC;
+every FR is covered by a use case, and every use case appears in a diagram.
 Pass 2: the docs match the code.

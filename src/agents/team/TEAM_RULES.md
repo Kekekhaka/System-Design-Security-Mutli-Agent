@@ -50,6 +50,15 @@ Stay in your expertise.
 13. **Knowledge bases.** Reference patterns from `knowledge/system-design/` and
     control guidance from `knowledge/appsec/` may be given to you: apply what
     fits and justify any deviation.
+14. **Diagrams are Mermaid** in fenced `mermaid` code blocks, so they render on
+    GitHub and stay reviewable as text. The business analyst draws the "what"
+    (actors, use cases, user flows); the designer draws the "how" (sequence
+    diagrams, the ERD, a C4 container view). Every diagram matches its text:
+    the same names, IDs, entities and endpoints. Keep them plain: no styling,
+    themes or `%%{init}%%` directives; node IDs are single alphanumeric words;
+    any label with spaces or special characters goes in double quotes.
+    Quick runs draw only the ERD and the most critical sequence diagram.
+    Guidance: `knowledge/system-design/12-diagrams-requirements-and-design.md`.
 
 ## Artifacts
 

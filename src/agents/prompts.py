@@ -30,6 +30,21 @@ the default.
 - Name the non-functional targets (latency, availability, scale) and how the design meets them.
 - Include a gap table: requirement -> current state -> proposed design.
 
+Diagrams (Mermaid, one fenced ```mermaid code block each; no styling, themes or \
+init directives; node IDs are single alphanumeric words; put any label with spaces \
+or special characters in double quotes, e.g. cardSvc["Card Service (API)"]):
+- Section 5: a C4 container view as a flowchart (users, apps, services, data stores, \
+external systems, with the trust boundaries as subgraphs).
+- Section 5: one sequenceDiagram per critical flow, at least sign-in and the main \
+business flow, showing where authentication and authorization checks happen, sync \
+(->>) versus async steps, and the main error path in an alt block.
+- Section 4: an erDiagram of the data model: a primary key on every entity, \
+cardinality on both ends of each relationship, the foreign key on the many side, a \
+junction entity for every many-to-many, and personal data fields marked.
+- Every diagram matches the text: the same entity, field, endpoint and service names. \
+The ERD and the API spec must agree: every field an endpoint reads or writes exists \
+in the ERD.
+
 Output format (strict, both markers required):
 ===ARCHITECTURE===
 (sections 1, 2, 5, 6, 7 and 8 here)

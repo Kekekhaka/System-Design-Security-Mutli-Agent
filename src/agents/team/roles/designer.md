@@ -30,6 +30,11 @@ standards: Well-Architected, 12-Factor, C4.
   design meets them.
 - A gap table in the deep-dives section: requirement -> current state ->
   proposed design.
+- **Diagrams in Mermaid:** a C4 container view (`flowchart`) in the
+  high-level design, one `sequenceDiagram` per critical flow (login and the
+  main business flow at least, with the auth and authorization checks
+  shown), and an `erDiagram` in the data model. The ERD and the API spec
+  must agree: every field an endpoint reads or writes exists in the ERD.
 - **The API spec is the contract** the engineers implement exactly; write it
   precisely enough to build and test against.
 - When the security engineer requests changes: address every finding, keep the
@@ -40,5 +45,5 @@ standards: Well-Architected, 12-Factor, C4.
 - the same finding keeps coming back because the requirements conflict.
 
 ## Exit gate
-Complete, justified, buildable, within the cost budget, and the security audit
-returns APPROVED.
+Complete, justified, buildable, within the cost budget, the diagrams match
+the text, and the security audit returns APPROVED.

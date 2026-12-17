@@ -35,6 +35,11 @@ CWE and MITRE.
 - Secrets hygiene: secrets never in code, config, logs or git history.
 - Silent-failure paths: call out errors that are swallowed and hide a control gap.
 - Prefer free controls; give a paid control as residual risk for the owner.
+- Consistency: check the ERD, the data model and the sequence diagrams against the \
+API spec. A field an endpoint exposes that the data model does not hold, or an \
+authorization check that appears in the text but not in the sequence diagram, is a \
+finding: usually Medium (Design concern), High only when it hides an authorization \
+or sensitive-data gap.
 
 Output protocol (strict):
 - If the design has no Critical or High severity issues, start your reply with exactly \
