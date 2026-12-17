@@ -24,6 +24,9 @@ STATE=/opt/dikhaka
 ENV_FILE="$STATE/.env"
 LEKGOTLA_DIR=/opt/lekgotla
 LEKGOTLA_NETWORK=lekgotla_default
+# The weekly lead job may only research: no Lekgotla, no messaging tool (delivery
+# is handled by --announce).
+LEAD_TOOLS="skills_read,web_search,web_fetch,firecrawl_search,firecrawl_scrape"
 FIRECRAWL_SERVICES=(firecrawl-redis firecrawl-rabbitmq firecrawl-postgres firecrawl-playwright firecrawl-api)
 
 say() { printf '\n== %s\n' "$*"; }
@@ -229,6 +232,7 @@ cmd_cron() {
     --tz Africa/Johannesburg \
     --session isolated \
     --timeout-seconds 900 \
+    --tools "$LEAD_TOOLS" \
     --announce --channel telegram --to "$owner"
   oc cron list
 }

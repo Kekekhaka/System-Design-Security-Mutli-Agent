@@ -80,6 +80,13 @@ def test_only_the_plugins_we_use_may_load():
         assert unused not in allow
 
 
+def test_skills_can_be_read_and_the_lead_job_is_capped():
+    assert {"skills_read", "skills_search"} <= set(SETTINGS["tools.alsoAllow"])
+    text = (PHASE2 / "phase2.sh").read_text(encoding="utf-8")
+    assert 'LEAD_TOOLS="skills_read,web_search,web_fetch,firecrawl_search,firecrawl_scrape"' in text
+    assert '--tools "$LEAD_TOOLS"' in text
+
+
 def test_telegram_needs_pairing_and_groups_are_off():
     assert SETTINGS["channels.telegram.dmPolicy"] == "pairing"
     assert SETTINGS["channels.telegram.groupPolicy"] == "disabled"
