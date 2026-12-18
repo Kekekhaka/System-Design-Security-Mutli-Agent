@@ -51,6 +51,12 @@ Maintenance:
   `scp -i $env:USERPROFILE\.ssh\oracle ubuntu@<VM_IP>:/opt/dikhaka/designs/<file>.md .`
   and open it in VS Code (Markdown preview draws the diagrams with a Mermaid
   extension).
+- `./phase2.sh github`: lets the bot publish a saved design to one **private**
+  repo, after you say yes to that design. Use a fine-grained token limited to
+  that one repo with **Contents: read and write** only. The tool can only add
+  new `designs/<file>.md` files that the bridge itself saved; it cannot
+  overwrite, delete or touch other repos. The script checks with GitHub that
+  the repo exists and is private before saving the token.
 - After the first good run, pin `OPENCLAW_IMAGE` and `FIRECRAWL_TAG` in
   `/opt/dikhaka/.env` to the versions that worked.
 

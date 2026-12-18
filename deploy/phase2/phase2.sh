@@ -12,6 +12,7 @@
 #   ./phase2.sh token                 re-mint the Lekgotla token (it lasts 30 days)
 #   ./phase2.sh settings              re-apply openclaw/settings.json to the running gateway
 #   ./phase2.sh telegram              replace the Telegram bot token (checked with Telegram first)
+#   ./phase2.sh github                set up publishing designs to one private GitHub repo
 #   ./phase2.sh designs               list saved full Lekgotla designs (/opt/dikhaka/designs)
 #   ./phase2.sh cli <args...>         any openclaw CLI command
 #
@@ -95,6 +96,38 @@ prepare_searxng() {
   ensure_secret SEARXNG_SECRET
   sudo install -D -m 644 "$HERE/searxng/settings.yml" "$STATE/searxng/config/settings.yml"
   echo "  searxng settings in $STATE/searxng/config"
+}
+
+# Asks for the designs repo and a fine-grained token (hidden), checks with GitHub
+# that the repo exists, is private and is writable, then saves both.
+ask_github_token() {
+  local repo tok
+  read -rp "  GitHub repo for designs [Kekekhaka/lekgotla-designs]: " repo
+  repo="${repo:-Kekekhaka/lekgotla-designs}"
+  [[ "$repo" =~ ^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$ ]] || die "the repo must look like owner/name"
+  read -rsp "  Paste the fine-grained GitHub token (hidden): " tok; echo
+  tok="$(printf '%s' "$tok" | tr -d '[:space:]')"
+  [[ "$tok" =~ ^github_pat_[A-Za-z0-9_]{20,}$ ]] || die "expected a fine-grained token (github_pat_...), not a classic one"
+  GH="$tok" REPO="$repo" python3 - <<'PY' || die "GitHub check failed: nothing was saved"
+import json, os, urllib.error, urllib.request
+req = urllib.request.Request(
+    f"https://api.github.com/repos/{os.environ['REPO']}",
+    headers={"Authorization": "Bearer " + os.environ["GH"], "Accept": "application/vnd.github+json",
+             "User-Agent": "phase2-setup"})
+try:
+    with urllib.request.urlopen(req, timeout=15) as r:
+        info = json.load(r)
+except urllib.error.HTTPError as exc:
+    raise SystemExit(f"  GitHub said HTTP {exc.code}: does the repo exist, and was the token made for it?")
+if not info.get("private"):
+    raise SystemExit("  that repo is public: designs must go to a private repo")
+if not (info.get("permissions") or {}).get("push"):
+    raise SystemExit("  this account cannot write to that repo")
+print(f"  GitHub accepted the token for {info['full_name']} (private)")
+PY
+  VALUE="$repo" env_set GITHUB_DESIGNS_REPO
+  VALUE="$tok" env_set GITHUB_DESIGNS_TOKEN; unset tok
+  echo "  saved GITHUB_DESIGNS_REPO and GITHUB_DESIGNS_TOKEN"
 }
 
 mint_lekgotla_token() {
@@ -316,8 +349,9 @@ case "${1:-}" in
   token) cmd_token ;;
   settings) oc config set --batch-json "$(cat "$HERE/openclaw/settings.json")"; say "Settings applied." ;;
   telegram) ask_telegram_token; dc up -d openclaw-gateway; say "Gateway restarted with the new bot token." ;;
+  github) ask_github_token; dc up -d openclaw-gateway; say "Gateway restarted: the bot can publish a design after you approve it." ;;
   designs) ls -lt "$STATE/designs" 2>/dev/null | head -20 ;;
   cli) shift; oc "$@" ;;
   logs) shift; dc logs --tail 100 "${@:-openclaw-gateway}" ;;
-  *) sed -n '2,18p' "$0"; exit 1 ;;
+  *) sed -n '2,19p' "$0"; exit 1 ;;
 esac

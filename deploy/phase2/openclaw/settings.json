@@ -24,7 +24,8 @@
   {"path": "mcp.servers.lekgotla", "value": {
     "command": "node",
     "args": ["/opt/lekgotla-mcp/server.mjs"],
-    "env": {"LEKGOTLA_URL": "${LEKGOTLA_URL}", "LEKGOTLA_TOKEN": "${LEKGOTLA_TOKEN}", "LEKGOTLA_SAVE_DIR": "${LEKGOTLA_SAVE_DIR}"},
+    "env": {"LEKGOTLA_URL": "${LEKGOTLA_URL}", "LEKGOTLA_TOKEN": "${LEKGOTLA_TOKEN}", "LEKGOTLA_SAVE_DIR": "${LEKGOTLA_SAVE_DIR}",
+            "GITHUB_DESIGNS_TOKEN": "${GITHUB_DESIGNS_TOKEN}", "GITHUB_DESIGNS_REPO": "${GITHUB_DESIGNS_REPO}"},
     "requestTimeoutMs": 1560000,
     "enabled": true
   }}

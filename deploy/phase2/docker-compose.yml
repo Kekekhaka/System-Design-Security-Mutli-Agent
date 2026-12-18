@@ -196,6 +196,10 @@ services:
       # The bridge writes each full design here; only the bridge uses it (no
       # file tools are allowed), and the owner downloads them with scp.
       LEKGOTLA_SAVE_DIR: /opt/lekgotla-designs
+      # Optional (./phase2.sh github): a fine-grained token for ONE private repo,
+      # Contents: write only. "unset" keeps publishing off.
+      GITHUB_DESIGNS_TOKEN: ${GITHUB_DESIGNS_TOKEN:-unset}
+      GITHUB_DESIGNS_REPO: ${GITHUB_DESIGNS_REPO:-Kekekhaka/lekgotla-designs}
     volumes:
       - /opt/dikhaka/openclaw/config:/home/node/.openclaw
       - /opt/dikhaka/openclaw/workspace:/home/node/.openclaw/workspace

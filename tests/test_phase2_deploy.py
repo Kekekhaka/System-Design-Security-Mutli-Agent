@@ -52,7 +52,7 @@ def test_only_the_gateway_gets_the_model_and_bot_secrets():
     for name, svc in SERVICES.items():
         env = json.dumps(svc.get("environment", {}))
         if name.startswith("firecrawl"):
-            for secret in ("OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "LEKGOTLA_TOKEN", "OPENCLAW_GATEWAY_TOKEN"):
+            for secret in ("OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "LEKGOTLA_TOKEN", "OPENCLAW_GATEWAY_TOKEN", "GITHUB_DESIGNS_TOKEN"):
                 assert secret not in env, f"{name} gets {secret}"
 
 
@@ -171,7 +171,7 @@ def test_setup_script_parses():
 def test_setup_script_never_echoes_secrets():
     text = (PHASE2 / "phase2.sh").read_text(encoding="utf-8")
     assert "read -rsp" in text  # hidden prompt for the bot token
-    for name in ("OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "LEKGOTLA_TOKEN", "OPENCLAW_GATEWAY_TOKEN"):
+    for name in ("OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "LEKGOTLA_TOKEN", "OPENCLAW_GATEWAY_TOKEN", "GITHUB_DESIGNS_TOKEN"):
         assert not re.search(rf"echo[^\n]*\$\{{?{name}", text), name
 
 
@@ -252,7 +252,7 @@ def test_bridge_lists_one_tool_and_runs_a_design(fake_lekgotla):
     ])
     by_id = {r["id"]: r for r in replies}
     assert by_id[1]["result"]["protocolVersion"] == "2025-06-18"
-    assert [t["name"] for t in by_id[2]["result"]["tools"]] == ["lekgotla_design"]
+    assert [t["name"] for t in by_id[2]["result"]["tools"]] == ["lekgotla_design", "lekgotla_publish"]
     result = by_id[3]["result"]
     assert result["isError"] is False
     text = result["content"][0]["text"]
@@ -374,3 +374,107 @@ def test_designs_folder_is_mounted_for_the_gateway_only():
         if name.startswith("firecrawl"):
             assert not any("designs" in v for v in svc.get("volumes", [])), name
     assert SETTINGS["mcp.servers.lekgotla"]["env"]["LEKGOTLA_SAVE_DIR"] == "${LEKGOTLA_SAVE_DIR}"
+
+
+
+# --- publishing a saved design to GitHub (fake GitHub) ----------------------------
+
+class FakeGitHub(BaseHTTPRequestHandler):
+    received: list = []
+    existing: set = set()
+
+    def do_PUT(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeGitHub.received.append((self.path, self.headers.get("Authorization"), body))
+        if self.headers.get("Authorization") != "Bearer gh-good":
+            status, reply = 401, {"message": "Bad credentials"}
+        elif "sha" in body:
+            status, reply = 400, {"message": "test: the bridge must never send sha"}
+        elif self.path in FakeGitHub.existing:
+            status, reply = 422, {"message": "sha wasn't supplied"}
+        else:
+            status, reply = 201, {"content": {"html_url": "https://github.com/o/r/blob/main" + self.path.split("/contents")[1]}}
+        data = json.dumps(reply).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def fake_github():
+    FakeGitHub.received, FakeGitHub.existing = [], set()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeGitHub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+
+
+SAVED = "2026-12-18-oc-0123456789abcdef.md"
+
+
+def publish(github_url, save_dir, file=SAVED, token="gh-good"):
+    msg = {"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+           "params": {"name": "lekgotla_publish", "arguments": {"file": file}}}
+    return run_bridge("http://unused", "unused", [msg], LEKGOTLA_SAVE_DIR=str(save_dir),
+                      GITHUB_API_URL=github_url, GITHUB_DESIGNS_TOKEN=token,
+                      GITHUB_DESIGNS_REPO="Kekekhaka/lekgotla-designs")[0]["result"]
+
+
+def test_publish_adds_the_saved_design_as_a_new_file(fake_github, tmp_path):
+    import base64
+    (tmp_path / SAVED).write_text("# design\n```mermaid\nerDiagram\n```\n", encoding="utf-8")
+    result = publish(fake_github, tmp_path)
+    assert result["isError"] is False and "Published: https://github.com/" in result["content"][0]["text"]
+    path, auth, body = FakeGitHub.received[0]
+    assert path == f"/repos/Kekekhaka/lekgotla-designs/contents/designs/{SAVED}" and auth == "Bearer gh-good"
+    assert "sha" not in body  # create-only: never overwrites
+    assert base64.b64decode(body["content"]) == (tmp_path / SAVED).read_bytes()
+
+
+def test_publish_never_overwrites_an_existing_file(fake_github, tmp_path):
+    (tmp_path / SAVED).write_text("# design", encoding="utf-8")
+    FakeGitHub.existing.add(f"/repos/Kekekhaka/lekgotla-designs/contents/designs/{SAVED}")
+    result = publish(fake_github, tmp_path)
+    assert result["isError"] is True and "already in" in result["content"][0]["text"]
+
+
+@pytest.mark.parametrize("file", ["../.env", "/etc/passwd", "notes.md", "2026-12-18-oc-0123456789abcdef.md/../x",
+                                  "2026-12-18-oc-0123456789ABCDEF.md"])
+def test_publish_only_accepts_names_the_bridge_saved(fake_github, tmp_path, file):
+    result = publish(fake_github, tmp_path, file=file)
+    assert result["isError"] is True
+    assert FakeGitHub.received == []
+
+
+def test_publish_is_off_until_github_is_set_up(fake_github, tmp_path):
+    (tmp_path / SAVED).write_text("# design", encoding="utf-8")
+    result = publish(fake_github, tmp_path, token="unset")
+    assert result["isError"] is True and "./phase2.sh github" in result["content"][0]["text"]
+    assert FakeGitHub.received == []
+
+
+def test_publish_reports_a_rejected_token(fake_github, tmp_path):
+    (tmp_path / SAVED).write_text("# design", encoding="utf-8")
+    result = publish(fake_github, tmp_path, token="gh-expired")
+    assert result["isError"] is True and "refused the token" in result["content"][0]["text"]
+
+
+def test_github_token_is_optional_gateway_only_and_checked_before_saving():
+    gw = SERVICES["openclaw-gateway"]["environment"]
+    assert gw["GITHUB_DESIGNS_TOKEN"] == "${GITHUB_DESIGNS_TOKEN:-unset}"
+    env = SETTINGS["mcp.servers.lekgotla"]["env"]
+    assert env["GITHUB_DESIGNS_TOKEN"] == "${GITHUB_DESIGNS_TOKEN}"
+    text = (PHASE2 / "phase2.sh").read_text(encoding="utf-8")
+    assert "github) ask_github_token" in text and "github_pat_" in text
+    assert 'raise SystemExit("  that repo is public' in text
+
+
+def test_lekgotla_skill_publishes_only_after_a_yes_for_that_design():
+    text = (PHASE2 / "openclaw" / "skills" / "lekgotla-design" / "SKILL.md").read_text(encoding="utf-8")
+    assert "lekgotla_publish" in text and "only after the owner says yes" in text
+    assert "A yes for one design is not a yes for the next" in text

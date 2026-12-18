@@ -30,5 +30,15 @@ Reply in this order, briefly:
 3. Offer: "Want the full architecture, or the full audit?" Send either only on
    request, split into short messages.
 
+## Publishing to GitHub
+
+The reply from `lekgotla_design` names the saved file (`designs/<file>.md`).
+
+1. Offer once: "Publish this design to your private GitHub designs repo?"
+2. Call `lekgotla_publish` with that file name **only after the owner says yes
+   to that design**. A yes for one design is not a yes for the next.
+3. Reply with the link it returns. If it says the file is already there, or
+   that publishing is not set up, tell the owner; do not retry.
+
 If the tool returns an error about the token, tell the owner the Lekgotla token
 needs renewing (`./phase2.sh token` on the server). Never retry more than once.
