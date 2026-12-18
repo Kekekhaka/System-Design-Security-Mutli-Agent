@@ -7,11 +7,15 @@
 //   LEKGOTLA_URL      e.g. http://lekgotla-api-1:8000 (Docker network, never public)
 //   LEKGOTLA_TOKEN    service token from scripts/mint_service_token.py --subject openclaw
 //   LEKGOTLA_TIMEOUT_MS  whole-run deadline, default 25 minutes
+//   LEKGOTLA_SAVE_DIR    optional: folder for the full result as Markdown (the
+//                        chat reply is a summary; diagrams need a Markdown viewer)
 //
 // Logs go to stderr only; stdout carries protocol messages and nothing else.
 
 import { createInterface } from "node:readline";
 import { randomBytes } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 const MAX_REQUIREMENTS_CHARS = 20000; // matches src/api/routes/project.py
 const MIN_REQUIREMENTS_CHARS = 20;
@@ -99,6 +103,50 @@ export function summarise(final) {
     .join("\n");
 }
 
+// The whole result, untruncated: audit, architecture (with its Mermaid
+// diagrams) and API spec. Returns a line for the summary, or "" when saving is
+// off. A failed save never fails the run: the design was already paid for.
+export function fullReport(final, sessionId, when = new Date()) {
+  return [
+    `# Lekgotla design ${sessionId}`,
+    "",
+    `- Date: ${when.toISOString()}`,
+    `- Approved: ${final.approved ? "yes" : "no"}`,
+    `- Checked against the brief: ${final.verified_against_brief ? "yes" : "no"}`,
+    `- Revisions: ${final.total_revisions ?? "?"} (best round: ${final.selected_round ?? "?"})`,
+    final.stop_reason ? `- Stopped because: ${final.stop_reason}` : null,
+    "",
+    "## Security audit",
+    "",
+    String(final.security_audit || "(none)"),
+    "",
+    "## Architecture",
+    "",
+    String(final.final_architecture || "(none)"),
+    "",
+    "## API spec",
+    "",
+    String(final.api_spec || "(none)"),
+    "",
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
+}
+
+async function saveReport(final, sessionId) {
+  const dir = process.env.LEKGOTLA_SAVE_DIR;
+  if (!dir) return "";
+  const when = new Date();
+  const name = `${when.toISOString().slice(0, 10)}-${sessionId}.md`;
+  try {
+    await writeFile(join(dir, name), fullReport(final, sessionId, when), { mode: 0o640, flag: "wx" });
+    return `\n\nFull design (untruncated, with diagrams) saved on the VM as designs/${name}`;
+  } catch (err) {
+    log("could not save the full design:", err?.code || err?.message);
+    return `\n\n(The full design could not be saved: ${err?.code || "error"}.)`;
+  }
+}
+
 async function runDesign(args) {
   const requirements = typeof args?.requirements === "string" ? args.requirements.trim() : "";
   if (requirements.length < MIN_REQUIREMENTS_CHARS || requirements.length > MAX_REQUIREMENTS_CHARS) {
@@ -136,7 +184,10 @@ async function runDesign(args) {
   const events = parseSse(body);
   const error = events.find((e) => e.event === "error");
   const final = events.find((e) => e.event === "final");
-  if (final) return toolText(summarise(final.data));
+  if (final) {
+    const saved = await saveReport(final.data, sessionId);
+    return toolText(summarise(final.data) + saved);
+  }
   return toolText(`Lekgotla ended without a result: ${error?.data?.message || "no final event"}`, true);
 }
 

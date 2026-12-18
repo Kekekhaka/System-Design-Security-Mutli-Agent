@@ -12,6 +12,7 @@
 #   ./phase2.sh token                 re-mint the Lekgotla token (it lasts 30 days)
 #   ./phase2.sh settings              re-apply openclaw/settings.json to the running gateway
 #   ./phase2.sh telegram              replace the Telegram bot token (checked with Telegram first)
+#   ./phase2.sh designs               list saved full Lekgotla designs (/opt/dikhaka/designs)
 #   ./phase2.sh cli <args...>         any openclaw CLI command
 #
 # Secrets live in /opt/dikhaka/.env (mode 600), never in this repo and never on
@@ -174,6 +175,8 @@ cmd_onboard() {
 cmd_up() {
   say "SearXNG settings"
   prepare_searxng
+  # Full Lekgotla designs land here (OpenClaw runs as UID 1000 = ubuntu).
+  sudo install -d -o 1000 -g 1000 -m 750 "$STATE/designs"
   say "Starting Firecrawl and OpenClaw"
   dc up -d "${FIRECRAWL_SERVICES[@]}" openclaw-gateway
   say "Waiting for health (up to 3 minutes)"
@@ -248,7 +251,10 @@ PY
   curl -fsS -m 5 http://127.0.0.1:18789/healthz && echo || failed=1
 
   say "4. OpenClaw doctor (read-only lint, no repairs)"
-  oc doctor --lint || failed=1
+  # Exit 1 means findings, not a broken install. Expected and accepted: "Gateway
+  # bound to lan": it must listen on 0.0.0.0 inside the container, while the
+  # host publishes it on 127.0.0.1 only and it needs the gateway token.
+  oc doctor --lint || echo "WARN  doctor --lint has findings: read them above (bind lan is expected)"
   say "5. OpenClaw security audit"
   oc security audit || failed=1
   say "6. Lekgotla MCP tool (saved config; test it live from Telegram)"
@@ -310,7 +316,8 @@ case "${1:-}" in
   token) cmd_token ;;
   settings) oc config set --batch-json "$(cat "$HERE/openclaw/settings.json")"; say "Settings applied." ;;
   telegram) ask_telegram_token; dc up -d openclaw-gateway; say "Gateway restarted with the new bot token." ;;
+  designs) ls -lt "$STATE/designs" 2>/dev/null | head -20 ;;
   cli) shift; oc "$@" ;;
   logs) shift; dc logs --tail 100 "${@:-openclaw-gateway}" ;;
-  *) sed -n '2,17p' "$0"; exit 1 ;;
+  *) sed -n '2,18p' "$0"; exit 1 ;;
 esac

@@ -193,11 +193,15 @@ services:
       FIRECRAWL_BASE_URL: http://firecrawl-shim:3003
       LEKGOTLA_URL: http://lekgotla-api-1:8000
       LEKGOTLA_TOKEN: ${LEKGOTLA_TOKEN:?run ./phase2.sh init first}
+      # The bridge writes each full design here; only the bridge uses it (no
+      # file tools are allowed), and the owner downloads them with scp.
+      LEKGOTLA_SAVE_DIR: /opt/lekgotla-designs
     volumes:
       - /opt/dikhaka/openclaw/config:/home/node/.openclaw
       - /opt/dikhaka/openclaw/workspace:/home/node/.openclaw/workspace
       - /opt/dikhaka/openclaw/secrets:/home/node/.config/openclaw
       - ./lekgotla-mcp:/opt/lekgotla-mcp:ro
+      - /opt/dikhaka/designs:/opt/lekgotla-designs
     command: ["node", "dist/index.js", "gateway", "--bind", "lan", "--port", "18789"]
     # Loopback only: reach the dashboard through an SSH tunnel.
     ports:

@@ -45,6 +45,12 @@ Maintenance:
 
 - `./phase2.sh token`: the Lekgotla token lasts 30 days; re-mint it monthly.
 - `./phase2.sh logs [service]` and `./phase2.sh cli <openclaw args>`.
+- `./phase2.sh designs`: Telegram gets a summary of each Lekgotla run; the
+  full design (audit, architecture with Mermaid diagrams, API spec) is saved
+  in `/opt/dikhaka/designs`. Download one from your laptop with
+  `scp -i $env:USERPROFILE\.ssh\oracle ubuntu@<VM_IP>:/opt/dikhaka/designs/<file>.md .`
+  and open it in VS Code (Markdown preview draws the diagrams with a Mermaid
+  extension).
 - After the first good run, pin `OPENCLAW_IMAGE` and `FIRECRAWL_TAG` in
   `/opt/dikhaka/.env` to the versions that worked.
 

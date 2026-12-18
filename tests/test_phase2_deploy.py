@@ -220,7 +220,7 @@ def fake_lekgotla():
     server.shutdown()
 
 
-def run_bridge(base_url: str, token: str, messages: list[dict]) -> list[dict]:
+def run_bridge(base_url: str, token: str, messages: list[dict], **extra_env: str) -> list[dict]:
     if not NODE:
         pytest.skip("node not installed")
     proc = subprocess.run(
@@ -229,7 +229,8 @@ def run_bridge(base_url: str, token: str, messages: list[dict]) -> list[dict]:
         capture_output=True,
         text=True,
         timeout=30,
-        env={**os.environ, "LEKGOTLA_URL": base_url, "LEKGOTLA_TOKEN": token},
+        env={**{k: v for k, v in os.environ.items() if k != "LEKGOTLA_SAVE_DIR"},
+             "LEKGOTLA_URL": base_url, "LEKGOTLA_TOKEN": token, **extra_env},
     )
     return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
 
@@ -344,3 +345,32 @@ def test_shim_strips_them_inside_search_scrape_options(shim_url):
                                         "scrapeOptions": {"formats": ["markdown"], "maxAge": 1}})
     _, _, body = FakeFirecrawl.received[0]
     assert body == {"query": "q", "limit": 3, "scrapeOptions": {"formats": ["markdown"]}}
+
+
+def test_bridge_saves_the_full_untruncated_design(fake_lekgotla, tmp_path):
+    result = run_bridge(fake_lekgotla, "good-token", [call(BRIEF)], LEKGOTLA_SAVE_DIR=str(tmp_path))[0]["result"]
+    assert result["isError"] is False
+    saved = list(tmp_path.glob("*.md"))
+    assert len(saved) == 1 and re.fullmatch(r"\d{4}-\d{2}-\d{2}-oc-[0-9a-f]{16}\.md", saved[0].name)
+    assert f"designs/{saved[0].name}" in result["content"][0]["text"]
+    report = saved[0].read_text(encoding="utf-8")
+    for part in ("## Security audit", "OTP brute force", "## Architecture", FINAL["final_architecture"],
+                 "## API spec", FINAL["api_spec"]):
+        assert part in report
+
+
+def test_bridge_still_answers_when_the_design_cannot_be_saved(fake_lekgotla, tmp_path):
+    missing = tmp_path / "no-such-folder"
+    result = run_bridge(fake_lekgotla, "good-token", [call(BRIEF)], LEKGOTLA_SAVE_DIR=str(missing))[0]["result"]
+    assert result["isError"] is False
+    assert "Approved: no" in result["content"][0]["text"] and "could not be saved" in result["content"][0]["text"]
+
+
+def test_designs_folder_is_mounted_for_the_gateway_only():
+    gw = SERVICES["openclaw-gateway"]
+    assert gw["environment"]["LEKGOTLA_SAVE_DIR"] == "/opt/lekgotla-designs"
+    assert "/opt/dikhaka/designs:/opt/lekgotla-designs" in gw["volumes"]
+    for name, svc in SERVICES.items():
+        if name.startswith("firecrawl"):
+            assert not any("designs" in v for v in svc.get("volumes", [])), name
+    assert SETTINGS["mcp.servers.lekgotla"]["env"]["LEKGOTLA_SAVE_DIR"] == "${LEKGOTLA_SAVE_DIR}"
