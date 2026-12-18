@@ -50,3 +50,46 @@ def test_design_stream_emits_nodes_and_final(monkeypatch):
     assert '"node": "designer"' in body
     assert "event: final" in body
     assert '"approved": true' in body
+
+
+def _run(coro):
+    import asyncio
+    return asyncio.run(coro)
+
+
+def test_heartbeat_pings_while_the_run_is_quiet():
+    import asyncio
+
+    async def slow():
+        await asyncio.sleep(0.25)
+        yield "event: final\ndata: {}\n\n"
+
+    async def collect():
+        return [item async for item in project_module._with_heartbeat(slow(), 0.05)]
+
+    items = _run(collect())
+    assert items[-1].startswith("event: final")
+    assert items.count(project_module.SSE_PING) >= 2
+    assert project_module.SSE_PING.startswith(":")  # an SSE comment: clients ignore it
+
+
+def test_heartbeat_stops_the_run_when_the_client_goes_away():
+    import asyncio
+    state = {"cancelled": False}
+
+    async def endless():
+        try:
+            while True:
+                await asyncio.sleep(0.01)
+                yield "event: token\ndata: {}\n\n"
+        except asyncio.CancelledError:
+            state["cancelled"] = True
+            raise
+
+    async def disconnect_after_one():
+        stream = project_module._with_heartbeat(endless(), 1)
+        await stream.__anext__()
+        await stream.aclose()
+
+    _run(disconnect_after_one())
+    assert state["cancelled"] is True

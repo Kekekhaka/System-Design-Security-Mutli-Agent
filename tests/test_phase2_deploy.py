@@ -203,7 +203,7 @@ class FakeLekgotla(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        stream = 'event: node\ndata: {"node": "designer"}\n\n' + f"event: final\ndata: {json.dumps(FINAL)}\n\n"
+        stream = 'event: node\ndata: {"node": "designer"}\n\n: ping\n\n' + f"event: final\ndata: {json.dumps(FINAL)}\n\n"
         self.wfile.write(stream.encode())
 
     def log_message(self, *args):

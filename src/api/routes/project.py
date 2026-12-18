@@ -135,6 +135,51 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
+# An SSE comment line, which clients ignore. Sent when the run has been quiet
+# this long: reasoning models think for minutes without emitting text, and
+# idle-body timeouts (Node fetch: 300 s; most proxies less) cut the stream.
+STREAM_HEARTBEAT_SECONDS = 15
+SSE_PING = ": ping\n\n"
+
+
+async def _with_heartbeat(source, interval: float):
+    """Yield from `source`, plus a ping whenever it is silent for `interval`.
+
+    The source runs in one dedicated task (not one task per item), so the
+    context variables LangChain relies on stay intact across the whole run.
+    If the client disconnects, the source task is cancelled, stopping the run.
+    """
+    queue: asyncio.Queue = asyncio.Queue()
+    finished = object()
+
+    async def pump():
+        try:
+            async for item in source:
+                await queue.put(item)
+        finally:
+            queue.put_nowait(finished)
+
+    task = asyncio.create_task(pump())
+    try:
+        while True:
+            try:
+                item = await asyncio.wait_for(queue.get(), timeout=interval)
+            except asyncio.TimeoutError:
+                yield SSE_PING
+                continue
+            if item is finished:
+                break
+            yield item
+        await task
+    finally:
+        if not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+
 @router.post("/design/stream")
 async def design_stream(
     req: ProjectRequest,
@@ -199,4 +244,7 @@ async def design_stream(
         else:
             yield _sse("error", {"message": "stream ended without a final state"})
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return StreamingResponse(
+        _with_heartbeat(event_stream(), STREAM_HEARTBEAT_SECONDS),
+        media_type="text/event-stream",
+    )
